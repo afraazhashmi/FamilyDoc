@@ -40,7 +40,7 @@ function FileTypeIcon({ mimeType }) {
   )
 }
 
-export default function UploadBox({ selectedPatient, file, onFile, onClearFile, onScanClick }) {
+export default function UploadBox({ selectedPatient, file, onFile, onClearFile, onScanClick, onUpload, isUploading }) {
   const [error, setError] = useState(null)
 
   const onDrop = useCallback((accepted, rejected) => {
@@ -206,6 +206,44 @@ export default function UploadBox({ selectedPatient, file, onFile, onClearFile, 
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M15 13a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
             Scan with Camera
+          </motion.button>
+        )}
+      </AnimatePresence>
+
+      {/* Process Document — shown when a file is staged */}
+      <AnimatePresence>
+        {file && !disabled && (
+          <motion.button
+            key="process-btn"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
+            transition={{ duration: 0.25, ease: 'easeOut' }}
+            onClick={onUpload}
+            disabled={isUploading}
+            className={cn(
+              'w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-xl text-sm font-semibold transition-colors duration-150',
+              isUploading
+                ? 'bg-sky-400 dark:bg-sky-700 text-white cursor-not-allowed'
+                : 'bg-sky-500 hover:bg-sky-600 text-white cursor-pointer'
+            )}
+          >
+            {isUploading ? (
+              <>
+                <svg className="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
+                </svg>
+                Processing…
+              </>
+            ) : (
+              <>
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" />
+                </svg>
+                Process Document
+              </>
+            )}
           </motion.button>
         )}
       </AnimatePresence>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { motion, AnimatePresence } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
@@ -8,6 +8,8 @@ import PatientCard from '@/components/patient-card'
 import AddPatientModal from '@/components/add-patient-modal'
 import UploadBox from '@/components/upload-box'
 import CameraModal from '@/components/camera-modal'
+import DocumentCard from '@/components/document-card'
+import SearchBar from '@/components/search-bar'
 import { cn } from '@/lib/utils'
 
 const AVATAR_GRADIENTS = [
@@ -47,6 +49,20 @@ export default function DashboardPage() {
   const [selectedPatient, setSelectedPatient] = useState(null)
   const [uploadFile, setUploadFile] = useState(null)
   const [showCamera, setShowCamera] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+
+  // Documents
+  const [documents, setDocuments] = useState([])
+  const [docsLoading, setDocsLoading] = useState(false)
+  const [docsError, setDocsError] = useState(null)
+
+  // Search
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searchResults, setSearchResults] = useState([])
+  const [isSearching, setIsSearching] = useState(false)
+  const [searchError, setSearchError] = useState(null)
+  const searchTimerRef = useRef(null)
+  const lastQueryRef = useRef('')
 
   // Toast
   const [toast, setToast] = useState(null)
@@ -95,10 +111,128 @@ export default function DashboardPage() {
   function handleSelectPatient(patient) {
     setSelectedPatient((prev) => (prev?.id === patient.id ? null : patient))
     setUploadFile(null)
+    setSearchQuery('')
+    setSearchResults([])
+    setSearchError(null)
+    lastQueryRef.current = ''
   }
 
   function handleCameraCapture(file) {
     setUploadFile(file)
+  }
+
+  const fetchDocuments = useCallback(async (patientId) => {
+    setDocsLoading(true)
+    setDocsError(null)
+    const { data, error } = await supabase
+      .from('documents')
+      .select('id, doc_type, title, doctor, date, summary, created_at')
+      .eq('patient_id', patientId)
+      .order('created_at', { ascending: false })
+    if (error) {
+      setDocsError(error.message)
+    } else {
+      setDocuments(data || [])
+    }
+    setDocsLoading(false)
+  }, [])
+
+  useEffect(() => {
+    if (selectedPatient) {
+      fetchDocuments(selectedPatient.id)
+    } else {
+      setDocuments([])
+      setDocsError(null)
+    }
+  }, [selectedPatient, fetchDocuments])
+
+  // ── Debounced semantic search ──────────────────────────────────────────────
+  useEffect(() => {
+    if (!selectedPatient) return
+
+    clearTimeout(searchTimerRef.current)
+
+    if (!searchQuery.trim()) {
+      setSearchResults([])
+      setSearchError(null)
+      lastQueryRef.current = ''
+      return
+    }
+
+    searchTimerRef.current = setTimeout(async () => {
+      const trimmed = searchQuery.trim()
+      if (trimmed === lastQueryRef.current) return
+      lastQueryRef.current = trimmed
+
+      setIsSearching(true)
+      setSearchError(null)
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        const token = session?.access_token
+        if (!token) { router.replace('/login'); return }
+
+        const res = await fetch('/api/search', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ query: trimmed, patient_id: selectedPatient.id }),
+        })
+
+        const json = await res.json()
+        if (!res.ok) {
+          setSearchError(json.error || 'Search failed')
+          setSearchResults([])
+        } else {
+          setSearchResults(json.results || [])
+        }
+      } catch (err) {
+        setSearchError('Search failed: ' + err.message)
+        setSearchResults([])
+      } finally {
+        setIsSearching(false)
+      }
+    }, 300)
+
+    return () => clearTimeout(searchTimerRef.current)
+  }, [searchQuery, selectedPatient, router])
+
+  async function handleUpload() {
+    if (!uploadFile || !selectedPatient) return
+    setIsUploading(true)
+    try {
+      const { data: { session } } = await supabase.auth.getSession()
+      const token = session?.access_token
+      if (!token) { router.replace('/login'); return }
+
+      const form = new FormData()
+      form.append('file', uploadFile)
+      form.append('patient_id', selectedPatient.id)
+
+      const res = await fetch('/api/process-document', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: form,
+      })
+
+      const json = await res.json()
+
+      if (!res.ok) {
+        triggerToast(json.error || 'Upload failed')
+        return
+      }
+
+      setUploadFile(null)
+      fetchDocuments(selectedPatient.id)
+      triggerToast(
+        `${json.doc_type === 'prescription' ? 'Prescription' : 'Report'} processed successfully`
+      )
+    } catch (err) {
+      triggerToast('Upload failed: ' + err.message)
+    } finally {
+      setIsUploading(false)
+    }
   }
 
   if (authLoading) {
@@ -287,7 +421,209 @@ export default function DashboardPage() {
               onFile={setUploadFile}
               onClearFile={() => setUploadFile(null)}
               onScanClick={() => setShowCamera(true)}
+              onUpload={handleUpload}
+              isUploading={isUploading}
             />
+          </motion.section>
+        )}
+
+        {/* ── Documents section ─────────────────────────────── */}
+        {!patientsLoading && !fetchError && patients.length > 0 && (
+          <motion.section
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: 'easeOut', delay: 0.05 }}
+            aria-labelledby="documents-heading"
+          >
+            {/* Section header */}
+            <div className="flex items-center justify-between mb-4">
+              <h2 id="documents-heading" className="text-lg font-semibold text-slate-900 dark:text-slate-50">
+                Documents
+              </h2>
+              {/* Count badge — adapts to search vs normal mode */}
+              {selectedPatient && !searchQuery.trim() && documents.length > 0 && (
+                <span className="text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2.5 py-1 rounded-full">
+                  {documents.length}
+                </span>
+              )}
+              {selectedPatient && searchQuery.trim() && !isSearching && searchResults.length > 0 && (
+                <span className="text-xs font-medium bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 px-2.5 py-1 rounded-full">
+                  {searchResults.length} result{searchResults.length !== 1 ? 's' : ''}
+                </span>
+              )}
+            </div>
+
+            {/* Search bar — shown whenever a patient is selected */}
+            {selectedPatient && (
+              <div className="mb-4">
+                <SearchBar
+                  value={searchQuery}
+                  onChange={setSearchQuery}
+                  isSearching={isSearching}
+                />
+              </div>
+            )}
+
+            {/* ── No patient selected ── */}
+            {!selectedPatient && (
+              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 text-center shadow-sm">
+                <div className="w-11 h-11 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                  <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                </div>
+                <p className="text-sm font-medium text-slate-500 dark:text-slate-400">Select a patient to view documents</p>
+              </div>
+            )}
+
+            {/* ══ SEARCH MODE (query present) ══════════════════════════════ */}
+            <AnimatePresence mode="wait">
+              {selectedPatient && searchQuery.trim() && (
+                <motion.div
+                  key="search-results"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                >
+                  {/* Searching spinner */}
+                  {isSearching && (
+                    <div className="space-y-3">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-start gap-3 animate-pulse">
+                          <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+                          <div className="flex-1 space-y-2 py-0.5">
+                            <div className="flex justify-between gap-2">
+                              <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded-lg w-2/5" />
+                              <div className="h-5 bg-slate-200 dark:bg-slate-800 rounded-full w-16" />
+                            </div>
+                            <div className="h-3 bg-slate-200 dark:bg-slate-800 rounded-lg w-1/3" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Search error */}
+                  {!isSearching && searchError && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25 }}
+                      className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-4 text-sm text-red-600 dark:text-red-400 flex items-start gap-3"
+                    >
+                      <svg className="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span>{searchError}</span>
+                    </motion.div>
+                  )}
+
+                  {/* No results */}
+                  {!isSearching && !searchError && searchResults.length === 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, ease: 'easeOut' }}
+                      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center shadow-sm"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-slate-50 dark:bg-slate-800 flex items-center justify-center mx-auto mb-3">
+                        <svg className="w-6 h-6 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                      </div>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">No matching documents found</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Try different keywords or clear the search</p>
+                    </motion.div>
+                  )}
+
+                  {/* Search results list */}
+                  {!isSearching && !searchError && searchResults.length > 0 && (
+                    <div className="space-y-3">
+                      {searchResults.map((result, i) => (
+                        <DocumentCard
+                          key={result.id}
+                          document={result}
+                          index={i}
+                          similarity={result.similarity}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+
+              {/* ══ NORMAL MODE (no query) ═══════════════════════════════════ */}
+              {selectedPatient && !searchQuery.trim() && (
+                <motion.div
+                  key="document-list"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2, ease: 'easeOut' }}
+                >
+                  {/* Loading skeletons */}
+                  {docsLoading && (
+                    <div className="space-y-3">
+                      {[0, 1, 2].map((i) => (
+                        <div key={i} className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex items-start gap-3 animate-pulse">
+                          <div className="w-10 h-10 rounded-xl bg-slate-200 dark:bg-slate-800 shrink-0" />
+                          <div className="flex-1 space-y-2 py-0.5">
+                            <div className="flex justify-between gap-2">
+                              <div className="h-3.5 bg-slate-200 dark:bg-slate-800 rounded-lg w-2/5" />
+                              <div className="h-5 bg-slate-200 dark:bg-slate-800 rounded-full w-16" />
+                            </div>
+                            <div className="h-3 bg-slate-200 dark:bg-slate-800 rounded-lg w-1/3" />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Fetch error */}
+                  {!docsLoading && docsError && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.25 }}
+                      className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-2xl p-4 text-sm text-red-600 dark:text-red-400 flex items-start gap-3"
+                    >
+                      <svg className="w-4 h-4 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      <span>{docsError}</span>
+                    </motion.div>
+                  )}
+
+                  {/* Empty state */}
+                  {!docsLoading && !docsError && documents.length === 0 && (
+                    <motion.div
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.3, ease: 'easeOut' }}
+                      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center shadow-sm"
+                    >
+                      <div className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center mx-auto mb-3">
+                        <svg className="w-6 h-6 text-sky-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                      </div>
+                      <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">No documents uploaded yet</p>
+                      <p className="text-xs text-slate-400 dark:text-slate-500">Upload your first medical document above</p>
+                    </motion.div>
+                  )}
+
+                  {/* Document list */}
+                  {!docsLoading && !docsError && documents.length > 0 && (
+                    <div className="space-y-3">
+                      {documents.map((doc, i) => (
+                        <DocumentCard key={doc.id} document={doc} index={i} />
+                      ))}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.section>
         )}
 
