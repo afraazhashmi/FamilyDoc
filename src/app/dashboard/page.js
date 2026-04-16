@@ -108,6 +108,24 @@ export default function DashboardPage() {
     setTimeout(() => setToast(null), 3000)
   }
 
+  async function handleDeletePatient(patientId) {
+    const { error } = await supabase.from('patients').delete().eq('id', patientId)
+    if (error) {
+      triggerToast('Failed to delete patient')
+      return
+    }
+    if (selectedPatient?.id === patientId) {
+      setSelectedPatient(null)
+      setUploadFile(null)
+      setDocuments([])
+      setSearchQuery('')
+      setSearchResults([])
+      lastQueryRef.current = ''
+    }
+    setPatients((prev) => prev.filter((p) => p.id !== patientId))
+    triggerToast('Patient deleted')
+  }
+
   function handleSelectPatient(patient) {
     setSelectedPatient((prev) => (prev?.id === patient.id ? null : patient))
     setUploadFile(null)
@@ -349,6 +367,7 @@ export default function DashboardPage() {
                     index={i}
                     isSelected={selectedPatient?.id === patient.id}
                     onSelect={() => handleSelectPatient(patient)}
+                    onDelete={handleDeletePatient}
                   />
                 ))}
               </div>
