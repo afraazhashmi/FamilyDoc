@@ -47,7 +47,7 @@ export default function DocumentPreview({ signedUrl, fileType }) {
         <div className="relative">
           {/* Loading overlay */}
           {!loaded && (
-            <div className="absolute inset-0 flex items-center justify-center bg-slate-50 dark:bg-slate-800/60 z-10 h-[480px]">
+            <div className="absolute inset-0 flex items-center justify-center bg-slate-50 dark:bg-slate-800/60 z-10 h-120">
               <svg className="w-6 h-6 animate-spin text-sky-500" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                 <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                 <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
@@ -57,7 +57,7 @@ export default function DocumentPreview({ signedUrl, fileType }) {
           <iframe
             src={signedUrl}
             title="PDF Preview"
-            className="w-full h-[480px] sm:h-[680px]"
+            className="w-full h-120 sm:h-170"
             onLoad={() => setLoaded(true)}
           />
         </div>
@@ -71,7 +71,7 @@ export default function DocumentPreview({ signedUrl, fileType }) {
             src={signedUrl}
             alt="Document"
             className={cn(
-              'w-full rounded-xl object-contain max-h-[600px]',
+              'w-full rounded-xl object-contain max-h-150',
               !loaded && 'hidden'
             )}
             onLoad={() => setLoaded(true)}

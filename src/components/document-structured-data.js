@@ -149,7 +149,7 @@ function ReportView({ data }) {
         <SectionCard title={`Test Results · ${tests.length}`} delay={0.15}>
           {/* Horizontal scroll on mobile */}
           <div className="overflow-x-auto -mx-5">
-            <table className="w-full min-w-[480px]">
+            <table className="w-full min-w-120">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-800">
                   <th className="text-left text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide py-2 pl-5 pr-3">
