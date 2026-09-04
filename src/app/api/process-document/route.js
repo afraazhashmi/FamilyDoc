@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
+import { PDFParse } from 'pdf-parse'
 import { groq } from '@/lib/groq'
 import { generateEmbedding } from '@/lib/embeddings'
 
@@ -108,6 +109,14 @@ function toISODate(raw) {
   return null
 }
 
+// ── Runtime config ───────────────────────────────────────────────────────────
+
+// Needs the Node.js runtime: pdf-parse and the ONNX embedding model both use
+// native Node APIs. The vision-model call plus a cold-start model download is
+// the slowest path, so allow well above the 10s default.
+export const runtime = 'nodejs'
+export const maxDuration = 60
+
 // ── Route handler ─────────────────────────────────────────────────────────────
 
 export async function POST(request) {
@@ -167,16 +176,17 @@ export async function POST(request) {
 
   if (fileType === 'application/pdf') {
     // ── PDF path ───────────────────────────────────────────────────────────
+    const parser = new PDFParse({ data: buffer })
     try {
-      // eslint-disable-next-line no-eval
-      const pdfParse = eval('require')('pdf-parse')
-      const result = await pdfParse(buffer)
+      const result = await parser.getText()
       rawText = result.text
     } catch (err) {
       return NextResponse.json(
         { error: `PDF read failed: ${err.message}` },
         { status: 422 }
       )
+    } finally {
+      await parser.destroy()
     }
 
     if (!rawText?.trim()) {

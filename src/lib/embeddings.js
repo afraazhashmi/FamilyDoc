@@ -1,4 +1,13 @@
-import { pipeline } from '@xenova/transformers'
+import { env, pipeline } from '@xenova/transformers'
+
+// On Vercel the deployment filesystem is read-only, so the default cache
+// location (inside node_modules) cannot be written. /tmp is the only writable
+// path, and it survives between invocations on a warm instance — meaning the
+// ~25 MB model is downloaded once per cold start instead of once per request.
+if (process.env.VERCEL) {
+  env.cacheDir = '/tmp/transformers-cache'
+  env.allowLocalModels = false
+}
 
 // Singleton — keeps the model in memory between requests on the same
 // Node.js process (dev hot-reload and production lambda warm starts).
@@ -6,7 +15,7 @@ let _embedder = null
 
 async function getEmbedder() {
   if (!_embedder) {
-    // Model is downloaded once (~25 MB) and cached in node_modules/.cache
+    // Model is downloaded once (~25 MB) and cached on disk
     _embedder = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2')
   }
   return _embedder

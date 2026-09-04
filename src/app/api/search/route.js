@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateEmbedding } from '@/lib/embeddings'
 
+// Needs the Node.js runtime for the ONNX embedding model.
+export const runtime = 'nodejs'
+export const maxDuration = 60
+
 export async function POST(request) {
   // ── 1. Parse JSON body ───────────────────────────────────────────────────
   let body
