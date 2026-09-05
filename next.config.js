@@ -7,10 +7,12 @@ const nextConfig = {
 
     // pdfjs-dist (inside pdf-parse) pulls in @napi-rs/canvas via a dynamic
     // import wrapped in try/catch, which Vercel's file tracing cannot see.
-    // Without the package the module throws "DOMMatrix is not defined" at
-    // load time and the whole route 500s, so include it explicitly.
+    // Without it pdfjs throws "DOMMatrix is not defined" at load time and the
+    // whole route 500s. The glob must cover the sibling platform packages too
+    // (@napi-rs/canvas-linux-x64-gnu on Vercel) — the canvas package alone
+    // fails with "Failed to load native binding".
     outputFileTracingIncludes: {
-      '/api/process-document': ['./node_modules/@napi-rs/canvas/**/*'],
+      '/api/process-document': ['./node_modules/@napi-rs/**/*'],
     },
   },
 }
