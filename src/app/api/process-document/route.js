@@ -8,6 +8,17 @@ import { generateEmbedding } from '@/lib/embeddings'
 
 const MAX_TEXT_LENGTH = 12000
 
+// Groq retires models fairly often — when extraction starts failing with
+// "The model ... does not exist", check https://api.groq.com/openai/v1/models
+// for what is currently served and update these two constants.
+//
+// TEXT_MODEL is not a reasoning model in practice and returns JSON directly.
+// VISION_MODEL is, and spends its whole output budget on reasoning tokens
+// unless reasoning is turned off — which surfaces as a confusing
+// `json_validate_failed` error with an empty `failed_generation`.
+const TEXT_MODEL = 'openai/gpt-oss-120b'
+const VISION_MODEL = 'qwen/qwen3.6-27b'
+
 const SYSTEM_PROMPT = `You are a medical document parser. Extract structured data and return ONLY valid JSON.
 Rules:
 - No markdown, no code fences, no explanation — JSON object only
@@ -23,9 +34,12 @@ function buildTextPrompt(text) {
   "title": string | null,
   "doctor": string | null,
   "date": string | null,
-  "summary": string | null,
+  "summary": string,
   "extracted_data": object
 }
+
+"summary" is required: one or two plain sentences describing what this
+document says. Never return an empty string for it.
 
 When doc_type is "prescription", extracted_data must be:
 {
@@ -62,9 +76,12 @@ Return JSON with this exact shape:
   "title": string | null,
   "doctor": string | null,
   "date": string | null,
-  "summary": string | null,
+  "summary": string,
   "extracted_data": object
 }
+
+"summary" is required: one or two plain sentences describing what this
+document says. Never return an empty string for it.
 
 When doc_type is "prescription", extracted_data must be:
 {
@@ -203,7 +220,7 @@ export async function POST(request) {
 
     try {
       const completion = await groq.chat.completions.create({
-        model: 'llama-3.3-70b-versatile',
+        model: TEXT_MODEL,
         temperature: 0.1,
         response_format: { type: 'json_object' },
         messages: [
@@ -227,9 +244,12 @@ export async function POST(request) {
 
     try {
       const completion = await groq.chat.completions.create({
-        model: 'meta-llama/llama-4-scout-17b-16e-instruct',
+        model: VISION_MODEL,
         temperature: 0.1,
         response_format: { type: 'json_object' },
+        // Without this the model burns its output allowance on reasoning
+        // tokens and returns no JSON at all.
+        reasoning_effort: 'none',
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
