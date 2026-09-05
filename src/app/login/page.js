@@ -197,6 +197,17 @@ export default function LoginPage() {
             </Link>
           </p>
         </div>
+
+        {/* Legal links — also required to be publicly reachable for Google OAuth */}
+        <p className="text-center text-xs text-slate-400 dark:text-slate-500 mt-6">
+          <Link href="/privacy" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors duration-150">
+            Privacy
+          </Link>
+          <span className="mx-2">&middot;</span>
+          <Link href="/terms" className="hover:text-slate-600 dark:hover:text-slate-300 transition-colors duration-150">
+            Terms
+          </Link>
+        </p>
       </motion.div>
     </main>
   )
