@@ -105,6 +105,31 @@ When doc_type is "report", extracted_data must be:
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
+// Groq errors reach the user as a raw blob otherwise. The free tier allows
+// only ~1000 output tokens per minute, so a second upload in quick succession
+// legitimately fails and the user needs to know to simply wait.
+function extractionError(err) {
+  const status = err?.status ?? err?.response?.status
+  const message = err?.message ?? String(err)
+
+  if (status === 429 || /rate.?limit|too large for model|tokens per minute/i.test(message)) {
+    return {
+      body: { error: 'The document reader is busy right now. Please wait a minute and try again.' },
+      status: 429,
+    }
+  }
+  if (status === 404 || /does not exist or you do not have access/i.test(message)) {
+    // The configured model was retired — the user cannot fix this, so say so
+    // plainly rather than blaming their document.
+    console.error('[process-document] model unavailable:', message)
+    return {
+      body: { error: 'Document processing is temporarily unavailable. Please try again later.' },
+      status: 503,
+    }
+  }
+  return { body: { error: `Document extraction failed: ${message}` }, status: 422 }
+}
+
 function normaliseArrays(extractedData) {
   if (!extractedData) return extractedData
   const d = { ...extractedData }
@@ -230,10 +255,8 @@ export async function POST(request) {
       })
       extractedDoc = JSON.parse(completion.choices[0].message.content.trim())
     } catch (err) {
-      return NextResponse.json(
-        { error: `Document extraction failed: ${err.message}` },
-        { status: 422 }
-      )
+      const { body, status } = extractionError(err)
+      return NextResponse.json(body, { status })
     }
   } else {
     // ── Image path (JPEG / PNG) ────────────────────────────────────────────
@@ -271,10 +294,8 @@ export async function POST(request) {
       const { raw_text, ...rest } = result
       extractedDoc = rest
     } catch (err) {
-      return NextResponse.json(
-        { error: `Document extraction failed: ${err.message}` },
-        { status: 422 }
-      )
+      const { body, status } = extractionError(err)
+      return NextResponse.json(body, { status })
     }
 
     if (!extractedDoc?.doc_type) {
