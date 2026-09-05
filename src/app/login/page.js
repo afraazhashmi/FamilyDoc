@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
+import GoogleButton from '@/components/google-button'
 import { cn } from '@/lib/utils'
 
 export default function LoginPage() {
@@ -29,6 +30,21 @@ export default function LoginPage() {
 
     const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
 
+    if (authError) {
+      setError(authError.message)
+      setLoading(false)
+    } else {
+      router.replace('/dashboard')
+    }
+  }
+
+  async function handleDemo() {
+    setError('')
+    setLoading(true)
+    const { error: authError } = await supabase.auth.signInWithPassword({
+      email: 'demo@familydoc.app',
+      password: 'demo12345',
+    })
     if (authError) {
       setError(authError.message)
       setLoading(false)
@@ -141,6 +157,34 @@ export default function LoginPage() {
               {loading ? 'Signing in...' : 'Sign in'}
             </motion.button>
           </form>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-5">
+            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+            <span className="text-xs text-slate-400 dark:text-slate-500">or</span>
+            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+          </div>
+
+          <GoogleButton onError={setError} />
+
+          {/* Demo access — lets a visitor see the app without signing up */}
+          <button
+            type="button"
+            onClick={handleDemo}
+            disabled={loading}
+            className={cn(
+              'w-full mt-5 rounded-xl border border-dashed px-4 py-3 text-sm',
+              'border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40',
+              'text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-950',
+              'transition-colors duration-150 cursor-pointer',
+              loading && 'opacity-70 cursor-not-allowed'
+            )}
+          >
+            <span className="font-medium">Try the demo</span>
+            <span className="block text-xs text-sky-600/80 dark:text-sky-400/80 mt-0.5">
+              Sign in as demo@familydoc.app — no signup needed
+            </span>
+          </button>
 
           {/* Switch link */}
           <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-6">

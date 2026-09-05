@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { supabase } from '@/lib/supabase'
+import GoogleButton from '@/components/google-button'
 import { cn } from '@/lib/utils'
 
 export default function SignupPage() {
@@ -28,7 +29,11 @@ export default function SignupPage() {
     setError('')
     setLoading(true)
 
-    const { error: authError } = await supabase.auth.signUp({ email, password })
+    const { error: authError } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { emailRedirectTo: `${window.location.origin}/auth/callback` },
+    })
 
     if (authError) {
       setError(authError.message)
@@ -175,6 +180,15 @@ export default function SignupPage() {
               {loading ? 'Creating account...' : 'Create account'}
             </motion.button>
           </form>
+
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-5">
+            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+            <span className="text-xs text-slate-400 dark:text-slate-500">or</span>
+            <span className="h-px flex-1 bg-slate-200 dark:bg-slate-800" />
+          </div>
+
+          <GoogleButton onError={setError} />
 
           {/* Switch link */}
           <p className="text-center text-sm text-slate-500 dark:text-slate-400 mt-6">
