@@ -17,7 +17,7 @@ const MAX_TEXT_LENGTH = 12000
 // unless reasoning is turned off — which surfaces as a confusing
 // `json_validate_failed` error with an empty `failed_generation`.
 const TEXT_MODEL = 'openai/gpt-oss-120b'
-const VISION_MODEL = 'qwen/qwen3.6-27b'
+const VISION_MODEL = 'qwen/qwen3.8-27b'
 
 const SYSTEM_PROMPT = `You are a medical document parser. Extract structured data and return ONLY valid JSON.
 Rules:
