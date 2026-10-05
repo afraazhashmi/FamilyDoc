@@ -64,9 +64,91 @@ function findDuplicateSalts(meds) {
   return findings
 }
 
+
+function findRuleInteractions(meds, rules) {
+  if (!rules?.length) return []
+
+  const ruleByPair = new Map()
+  for (const r of rules) ruleByPair.set(`${r.saltAId}|${r.saltBId}`, r)
+
+  // saltId → the medicines delivering it
+  const medsBySalt = new Map()
+  for (const m of meds) {
+    for (const salt of m.salts) {
+      if (!medsBySalt.has(salt.saltId)) medsBySalt.set(salt.saltId, { salt, meds: [] })
+      medsBySalt.get(salt.saltId).meds.push(m)
+    }
+  }
+
+  const saltIds = [...medsBySalt.keys()]
+  const findings = []
+
+  for (let i = 0; i < saltIds.length; i++) {
+    for (let j = i + 1; j < saltIds.length; j++) {
+      // Canonical ordering must match the rule table's salt_a_id < salt_b_id constraint.
+      const [a, b] = [saltIds[i], saltIds[j]].sort()
+      const rule = ruleByPair.get(`${a}|${b}`)
+      if (!rule) continue
+
+      const entryA = medsBySalt.get(a)
+      const entryB = medsBySalt.get(b)
+
+      const involved = [...new Set([...entryA.meds, ...entryB.meds])]
+      // Both salts coming from the same single product is a formulation choice,
+      // not a prescribing conflict — don't warn about it.
+      if (involved.length < 2) continue
+
+      findings.push({
+        type: 'interaction',
+        severity: rule.severity,
+        salts: [entryA.salt.name, entryB.salt.name],
+        medications: involved.map(m => m.rawName),
+        mechanism: rule.mechanism,
+        advice: rule.clinicalAdvice,
+        sourceRef: rule.sourceRef,
+        confidence: minConfidence(involved),
+        details: rule.separationHours != null
+          ? { separationHours: rule.separationHours }
+          : null,
+      })
+    }
+  }
+
+  return findings
+}
+
+function findUnverifiedInput(meds) {
+  const shaky = meds.filter(
+    m => m.resolutionSource === 'unresolved' || m.resolutionSource === 'llm'
+  )
+  if (shaky.length === 0) return []
+
+  const unresolvedCount = shaky.filter(m => m.resolutionSource === 'unresolved').length
+
+  return [{
+    type: 'unverified_input',
+    severity: 'info',
+    salts: [],
+    medications: shaky.map(m => m.rawName),
+    mechanism: unresolvedCount > 0
+      ? 'Some medicines could not be identified, so they were left out of the checks above.'
+      : 'Some medicine compositions were identified automatically and have not been verified.',
+    advice: 'Confirm these medicines so the checks above can include them.',
+    sourceRef: 'Resolution status',
+    confidence: 1,
+    details: { unresolvedCount, total: shaky.length },
+  }]
+}
+
 export function checkInteractions(meds, rules) {
-  const known = resolvedMeds(meds ?? [])
-  const findings = [...findDuplicateSalts(known)]
+  const all = meds ?? []
+  const known = resolvedMeds(all)
+
+  const findings = [
+    ...findDuplicateSalts(known),
+    ...findRuleInteractions(known, rules),
+    ...findUnverifiedInput(all),
+  ]
 
   return findings.sort((a, b) => {
     if (a.type === 'duplicate_salt' && b.type !== 'duplicate_salt') return -1
