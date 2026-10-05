@@ -21,6 +21,9 @@ create table if not exists brands (
   manufacturer     text,
   source           text not null check (source in ('seed','llm','user_confirmed')),
   confidence       numeric not null default 1.0 check (confidence >= 0 and confidence <= 1),
+  -- An LLM guess must never be stored at full confidence: exact-match lookups
+  -- return this value as-is, so it would be trusted by every later user.
+  constraint llm_confidence_capped check (source <> 'llm' or confidence <= 0.5),
   verified_at      timestamptz,
   created_at       timestamptz not null default now()
 );

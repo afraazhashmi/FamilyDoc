@@ -36,7 +36,7 @@ function resolved(brand, source, confidence) {
 }
 
 export async function resolveBrand(rawName, deps) {
-  const { normalized } = normalizeBrandName(rawName)
+  const { normalized, strength } = normalizeBrandName(rawName)
   if (!normalized) return unresolved()
 
   try {
@@ -51,7 +51,13 @@ export async function resolveBrand(rawName, deps) {
       null
     )
 
-    if (best && best.similarity >= AUTO_ACCEPT) {
+    // A near-miss on strength ('Atorva 20' vs 'Atorva 10') is a different dose, so
+    // it must never be auto-accepted: the wrong mg would flow into exposure maths.
+    const strengthMismatch = Boolean(best) && strength != null &&
+      normalizeBrandName(best.brand.name).strength != null &&
+      normalizeBrandName(best.brand.name).strength !== strength
+
+    if (best && best.similarity >= AUTO_ACCEPT && !strengthMismatch) {
       // A fuzzy hit is never more trustworthy than the record it matched.
       const confidence = Math.min(best.similarity, best.brand.confidence ?? 1)
       return resolved(best.brand, best.brand.source, confidence)
@@ -66,6 +72,7 @@ export async function resolveBrand(rawName, deps) {
         salts: [],
         candidate: best.brand,
         similarity: best.similarity,
+        strengthMismatch,
       }
     }
 

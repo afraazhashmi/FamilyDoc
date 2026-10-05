@@ -14,27 +14,46 @@ export const DEFAULT_PREFS = {
 
 const FOOD_OFFSET_MIN = { before: -30, after: 30, with: 0 }
 
+// A moved dose must stay this far from the same medicine's other doses, otherwise
+// shifting could effectively double a dose.
+const MIN_SAME_MED_GAP_MIN = 120
+
+// Safety cap for the move-until-stable loop.
+const MAX_PASSES = 25
+
+const DAY_MIN = 24 * 60
+
 export function toMinutes(hhmm) {
   const [h, m] = hhmm.split(':').map(Number)
   return h * 60 + m
 }
 
+/** Formats minutes as HH:MM, wrapping past midnight (a 01:00 bedtime is 25*60). */
 export function toHHMM(minutes) {
-  const clamped = Math.max(0, Math.min(24 * 60 - 1, Math.round(minutes)))
-  const h = Math.floor(clamped / 60)
-  const m = clamped % 60
+  const wrapped = ((Math.round(minutes) % DAY_MIN) + DAY_MIN) % DAY_MIN
+  const h = Math.floor(wrapped / 60)
+  const m = wrapped % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+/** Waking window in minutes; a sleep time at or before wake means after midnight. */
+function wakingWindow(prefs) {
+  const wake = toMinutes(prefs.wake)
+  let sleep = toMinutes(prefs.sleep)
+  if (sleep <= wake) sleep += DAY_MIN
+  return { wake, sleep }
 }
 
 /** Anchor time in minutes for each slot name. */
 function slotAnchors(prefs) {
-  const { meals, sleep } = prefs
+  const { meals } = prefs
+  const { sleep } = wakingWindow(prefs)
   return {
     morning: toMinutes(meals.breakfast),
     afternoon: toMinutes(meals.lunch),
     evening: toMinutes(meals.dinner),
     // 'night' means bedtime when a separate evening slot already covers dinner.
-    night: toMinutes(sleep) - 60,
+    night: sleep - 60,
   }
 }
 
@@ -45,11 +64,12 @@ function placeDoses(meds, prefs) {
   for (const m of meds) {
     if (m.asNeeded || !m.slots?.length) continue
 
-    // A three-slot regimen has no separate evening dose, so 'night' sits at dinner.
+    // A three-slot regimen has no separate evening dose, so 'night' sits at dinner —
+    // unless the prescription says at-bedtime (HS), which really is bedtime.
     const usesEvening = m.slots.includes('evening')
 
     for (const slot of m.slots) {
-      let minutes = slot === 'night' && !usesEvening
+      let minutes = slot === 'night' && !usesEvening && !m.atBedtime
         ? toMinutes(prefs.meals.dinner)
         : anchors[slot]
 
@@ -112,16 +132,11 @@ function lookupSeparation(index, dosesA, dosesB) {
 }
 
 /**
- * Pushes colliding doses apart. Food-anchored doses are immovable; if neither
- * dose can move, or moving would run past bedtime, a conflict is raised instead
- * of silently producing an unsafe schedule.
+ * Every pair of doses that still breaks a required gap, grouped per medicine pair
+ * and salt pair so one clash does not become many identical conflicts.
  */
-function applySeparation(doses, rules, prefs) {
-  const index = separationIndex(rules)
-  const conflicts = []
-  if (index.size === 0) return { conflicts }
-
-  const latest = toMinutes(prefs.sleep)
+function collectConflicts(doses, index) {
+  const grouped = new Map()
 
   for (let i = 0; i < doses.length; i++) {
     for (let j = i + 1; j < doses.length; j++) {
@@ -130,52 +145,91 @@ function applySeparation(doses, rules, prefs) {
       if (a.medId === b.medId) continue
 
       const rule = lookupSeparation(index, a, b)
-      if (!rule) continue
+      if (!rule || Math.abs(a.minutes - b.minutes) >= rule.minutes) continue
 
-      const gap = Math.abs(a.minutes - b.minutes)
-      if (gap >= rule.minutes) continue
+      const names = [a.medication, b.medication]
+      const salts = [rule.saltA.name, rule.saltB.name]
+      const key = `${[...names].sort().join('|')}#${[...salts].sort().join('|')}`
+      const [first, second] = a.minutes <= b.minutes ? [a, b] : [b, a]
 
-      const earlier = a.minutes <= b.minutes ? a : b
-      const later = earlier === a ? b : a
-      const target = earlier.minutes + rule.minutes
-
-      const movable = !later.fixed ? later : (!earlier.fixed ? earlier : null)
-
-      if (movable === null || target > latest) {
-        conflicts.push({
-          medications: [a.medication, b.medication],
-          salts: [rule.saltA.name, rule.saltB.name],
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          medications: names,
+          salts,
           requiredHours: rule.hours,
           reason: `${a.medication} and ${b.medication} need ${rule.hours} hours between them, which does not fit within waking hours at their prescribed times.`,
+          times: [],
         })
-        continue
       }
-
-      if (movable === later) {
-        later.minutes = target
-      } else {
-        // The later dose is fixed, so move the earlier one back behind it.
-        const backwards = later.minutes - rule.minutes
-        if (backwards < toMinutes(prefs.wake)) {
-          conflicts.push({
-            medications: [a.medication, b.medication],
-            salts: [rule.saltA.name, rule.saltB.name],
-            requiredHours: rule.hours,
-            reason: `${a.medication} and ${b.medication} need ${rule.hours} hours between them, which does not fit within waking hours at their prescribed times.`,
-          })
-          continue
-        }
-        movable.minutes = backwards
-      }
-
-      movable.shifted = true
-      movable.reason = `Moved ${rule.hours}h from ${
-        movable === a ? b.medication : a.medication
-      } — ${rule.mechanism}`
+      grouped.get(key).times.push(`${toHHMM(first.minutes)} & ${toHHMM(second.minutes)}`)
     }
   }
 
-  return { conflicts }
+  return [...grouped.values()]
+}
+
+/**
+ * Pushes colliding doses apart, repeating until nothing moves, then reports every
+ * gap that is still violated. Food-anchored doses are immovable, and a move is
+ * refused if it would leave waking hours or crowd the same medicine's other doses —
+ * a conflict is raised instead of silently producing an unsafe schedule.
+ */
+function applySeparation(doses, rules, prefs) {
+  const index = separationIndex(rules)
+  if (index.size === 0) return { conflicts: [] }
+
+  const { wake, sleep } = wakingWindow(prefs)
+
+  const fits = (dose, minutes) =>
+    minutes >= wake && minutes <= sleep &&
+    doses.every(
+      other => other === dose || other.medId !== dose.medId ||
+        Math.abs(other.minutes - minutes) >= MIN_SAME_MED_GAP_MIN
+    )
+
+  for (let pass = 0; pass < MAX_PASSES; pass++) {
+    let moved = false
+
+    for (let i = 0; i < doses.length; i++) {
+      for (let j = i + 1; j < doses.length; j++) {
+        const a = doses[i]
+        const b = doses[j]
+        if (a.medId === b.medId) continue
+
+        const rule = lookupSeparation(index, a, b)
+        if (!rule || Math.abs(a.minutes - b.minutes) >= rule.minutes) continue
+
+        const earlier = a.minutes <= b.minutes ? a : b
+        const later = earlier === a ? b : a
+
+        // Prefer pushing the later dose forward; only pull the earlier one back
+        // when the later one is anchored to a meal.
+        let mover = null
+        let target = 0
+        let anchor = null
+        if (!later.fixed) {
+          mover = later
+          target = earlier.minutes + rule.minutes
+          anchor = earlier
+        } else if (!earlier.fixed) {
+          mover = earlier
+          target = later.minutes - rule.minutes
+          anchor = later
+        }
+
+        if (!mover || !fits(mover, target)) continue
+
+        mover.minutes = target
+        mover.shifted = true
+        mover.reason = `Moved ${rule.hours}h from ${anchor.medication} — ${rule.mechanism}`
+        moved = true
+      }
+    }
+
+    if (!moved) break
+  }
+
+  return { conflicts: collectConflicts(doses, index) }
 }
 
 export function buildSchedule(meds, rules, prefs = DEFAULT_PREFS) {

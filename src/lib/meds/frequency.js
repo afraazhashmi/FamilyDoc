@@ -31,7 +31,7 @@ const ABBREVIATIONS = {
 const AS_NEEDED = new Set(['sos', 'prn', 'as needed', 'when required'])
 
 function unparsed(code) {
-  return { code, perDay: null, slots: [], asNeeded: false, parsed: false }
+  return { code, perDay: null, unitsPerDay: null, slots: [], asNeeded: false, atBedtime: false, parsed: false }
 }
 
 export function parseFrequency(raw) {
@@ -41,16 +41,19 @@ export function parseFrequency(raw) {
   const key = code.toLowerCase().replace(/\s+/g, ' ')
 
   if (AS_NEEDED.has(key)) {
-    return { code, perDay: 0, slots: [], asNeeded: true, parsed: true }
+    return { code, perDay: 0, unitsPerDay: 0, slots: [], asNeeded: true, atBedtime: false, parsed: true }
   }
 
   if (key === 'hs' || key === 'at bedtime') {
-    return { code, perDay: 1, slots: ['night'], asNeeded: false, parsed: true }
+    return { code, perDay: 1, unitsPerDay: 1, slots: ['night'], asNeeded: false, atBedtime: true, parsed: true }
   }
 
   if (key in ABBREVIATIONS) {
     const perDay = ABBREVIATIONS[key]
-    return { code, perDay, slots: SLOTS_BY_COUNT[perDay], asNeeded: false, parsed: true }
+    return {
+      code, perDay, unitsPerDay: perDay, slots: SLOTS_BY_COUNT[perDay],
+      asNeeded: false, atBedtime: false, parsed: true,
+    }
   }
 
   // Positional: '1-0-1', '1 - 0 - 1', '1-1-1-1'
@@ -67,7 +70,10 @@ export function parseFrequency(raw) {
     })
     if (slots.length === 0) return unparsed(code)
 
-    return { code, perDay: slots.length, slots, asNeeded: false, parsed: true }
+    // '2-0-2' is two dose times but four units a day; exposure maths needs the latter.
+    const unitsPerDay = parts.reduce((sum, count) => sum + count, 0)
+
+    return { code, perDay: slots.length, unitsPerDay, slots, asNeeded: false, atBedtime: false, parsed: true }
   }
 
   return unparsed(code)

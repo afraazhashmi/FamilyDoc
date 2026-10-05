@@ -34,11 +34,15 @@ function findDuplicateSalts(meds) {
     const distinctMeds = [...new Set(entries.map(e => e.med.id))]
     if (distinctMeds.length < 2) continue
 
+    // Units taken per day: positional counts ('2-0-2' = 4) beat the dose-slot count.
+    // As-needed medicines (0) have no knowable daily total, so they are treated as
+    // unknown rather than as zero — otherwise an overdose risk reads as safe.
+    const unitsOf = med => med.unitsPerDay ?? med.frequencyPerDay
     const computable = entries.every(
-      e => e.salt.strengthMg != null && e.med.frequencyPerDay != null
+      e => e.salt.strengthMg != null && unitsOf(e.med) != null && unitsOf(e.med) > 0
     )
     const totalDailyMg = computable
-      ? entries.reduce((sum, e) => sum + e.salt.strengthMg * e.med.frequencyPerDay, 0)
+      ? entries.reduce((sum, e) => sum + e.salt.strengthMg * unitsOf(e.med), 0)
       : null
 
     const maxDailyMg = salt.maxDailyMg ?? null
@@ -118,12 +122,17 @@ function findRuleInteractions(meds, rules) {
 }
 
 function findUnverifiedInput(meds) {
+  // A medicine marked resolved but carrying no salts was dropped from every check,
+  // so it must be reported here rather than vanish silently.
+  const noSalts = m => !m.salts || m.salts.length === 0
   const shaky = meds.filter(
-    m => m.resolutionSource === 'unresolved' || m.resolutionSource === 'llm'
+    m => m.resolutionSource === 'unresolved' || m.resolutionSource === 'llm' || noSalts(m)
   )
   if (shaky.length === 0) return []
 
-  const unresolvedCount = shaky.filter(m => m.resolutionSource === 'unresolved').length
+  const unresolvedCount = shaky.filter(
+    m => m.resolutionSource === 'unresolved' || noSalts(m)
+  ).length
 
   return [{
     type: 'unverified_input',
