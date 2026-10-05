@@ -465,7 +465,7 @@ text in `docs/DATA-SOURCES.md`).
 Kaggle "Extensive A-Z Medicines Dataset" was evaluated and rejected: it stores at most two
 ingredients per product (6,356 products whose names list three or more strengths are
 truncated) and 477 names carry conflicting compositions. CDCI links each brand to a generic
-whose name lists every ingredient, and the June 2026 release holds 93,911 brands, 10,305
+whose name lists every ingredient, and the release downloaded on 2026-10-06 (files dated 31 August 2026) holds 93,911 brands, 10,305
 generics and 3,283 substances.
 
 **What is loaded.** One `brands` row per CDCI brand (`source 'cdci'`, `confidence 0.95`), one
@@ -474,8 +474,21 @@ names are mapped onto the seed vocabulary (`acetaminophen` → `paracetamol`) an
 counter-ions (`pantoprazole sodium` → `pantoprazole`) so loaded brands meet the existing
 interaction rules. Brands whose generic is missing or does not parse completely are skipped
 and counted, never loaded with partial salts. A CDCI brand whose `normalized_name` already
-exists is not inserted: hand-verified seed brands win. For the June 2026 release the loader
-loads 92,999 of 93,911 brands (99.0%).
+exists is not inserted: hand-verified seed brands win. For the 2026-10-06 download the loader
+builds 92,999 of 93,911 brands (99.0%); 29 of those share a name with a seed brand, so 92,970
+are inserted. 14 brands have no generic record, 64 have a generic that does not parse, and 834
+are exact duplicates.
+
+**Ambiguous names.** A fresh review found that CDCI reuses one brand name (and one first
+strength) for different medicines: "Seradol 10" is haloperidol in one record and serrapeptase
+in another, and "Ramcor H 12.5" exists with ramipril 5 mg and 2.5 mg. The loader therefore
+compares the full set of salts and strengths of every product sharing a key. If the oral
+products disagree, none of them keeps the plain key; each is stored under a name that carries
+its own ingredients (`seradol 10 haloperidol 10`). A lookup then falls through to a
+confirmation prompt instead of silently returning whichever record has the lowest identifier.
+For the 2026-10-06 download, 958 keys covering 1,998 brands are ambiguous. Every stored name
+is passed through `normalizeBrandName`, so it is exactly what the resolver would produce for
+the same text.
 
 **Strength policy.** Only plain mass units become `strength_mg`. Concentrations, international
 units and percentages load with a null strength and their raw unit, so the engine reports
@@ -485,8 +498,13 @@ unknown exposure rather than a wrong figure (about one composition in five).
 - CDCI holds no interaction severity data: only 321 of 10,305 generics carry a free-text
   "Interaction with Drugs" note at drug-class level. Interaction rules and daily ceilings stay
   hand-curated, and their source labels remain to be verified.
-- A strength-less name ("Tab Crocin") matches several strengths by trigram similarity and
-  returns `needs_confirmation`; it is never silently resolved to one strength.
+- A strength-less name ("Tab Crocin") matches several strengths by trigram similarity. The
+  resolver never auto-accepts a fuzzy match when the query names no strength but the matched
+  brand has one (`strengthMissing`), nor when the two strengths differ (`strengthMismatch`);
+  both return `needs_confirmation`. A garbled strength ("Dolo 65O") is treated the same way.
+  The cost is more confirmation prompts, which is the intended bias for a safety tool.
+- Names written in micrograms ("Alprax 250 mcg") are keyed on the number as printed, so a
+  prescription saying "Alprax 0.25" does not match exactly and falls back to a confirmation.
 - Loaded salts have no `max_daily_mg` (null) except the 39 curated ones. Duplicate detection
   still works without a ceiling; the over-the-limit escalation does not.
 - CDCI states no warranty of accuracy, and every licence status is `UNKNOWN`.

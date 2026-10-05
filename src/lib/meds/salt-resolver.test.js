@@ -38,7 +38,9 @@ describe('resolveBrand', () => {
     const d = deps({
       findSimilar: vi.fn().mockResolvedValue([{ brand: doloBrand, similarity: 0.9 }]),
     })
-    const r = await resolveBrand('Dolo 65O', d)
+    // Same strength as the brand ('Dolo 650'), so only the similarity decides. A
+    // garbled strength such as 'Dolo 65O' is covered in salt-resolver.review.test.js.
+    const r = await resolveBrand('Dolo-650', d)
 
     expect(r.status).toBe('resolved')
     expect(r.confidence).toBe(0.9)

@@ -75,7 +75,9 @@ describe('buildLoadSet', () => {
     ])
     const byId = Object.fromEntries(brands.map(b => [b.cdciId, b.normalizedName]))
     expect(byId['200']).toBe('azithral 500')
-    expect(byId['201']).toBe('azithral 500 powder for solution for injection')
+    // normalizeBrandName drops the form word "injection"; the stored name must be
+    // exactly what the resolver's own normaliser would produce.
+    expect(byId['201']).toBe('azithral 500 powder for solution for')
     expect(report.renamedForCollision).toBe(1)
   })
 

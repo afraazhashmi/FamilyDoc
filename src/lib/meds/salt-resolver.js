@@ -53,11 +53,15 @@ export async function resolveBrand(rawName, deps) {
 
     // A near-miss on strength ('Atorva 20' vs 'Atorva 10') is a different dose, so
     // it must never be auto-accepted: the wrong mg would flow into exposure maths.
+    // The same goes for a query with no strength at all ('Alprocontin') matched to
+    // a brand that carries one: other strengths of that brand may exist, and a
+    // longer name clears the similarity threshold on one extra token.
+    const brandStrength = best ? normalizeBrandName(best.brand.name).strength : null
     const strengthMismatch = Boolean(best) && strength != null &&
-      normalizeBrandName(best.brand.name).strength != null &&
-      normalizeBrandName(best.brand.name).strength !== strength
+      brandStrength != null && brandStrength !== strength
+    const strengthMissing = Boolean(best) && strength == null && brandStrength != null
 
-    if (best && best.similarity >= AUTO_ACCEPT && !strengthMismatch) {
+    if (best && best.similarity >= AUTO_ACCEPT && !strengthMismatch && !strengthMissing) {
       // A fuzzy hit is never more trustworthy than the record it matched.
       const confidence = Math.min(best.similarity, best.brand.confidence ?? 1)
       return resolved(best.brand, best.brand.source, confidence)
@@ -73,6 +77,7 @@ export async function resolveBrand(rawName, deps) {
         candidate: best.brand,
         similarity: best.similarity,
         strengthMismatch,
+        strengthMissing,
       }
     }
 

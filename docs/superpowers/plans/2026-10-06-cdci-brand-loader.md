@@ -1607,3 +1607,47 @@ Expected: no output.
 ## Next plan
 
 M4–M5 (API routes, `process-document` extension, `/patients/[id]/meds` UI) needs the DB-backed `findExact` and `findSimilar` that use `brands.normalized_name` and `pg_trgm`, and should retune the 0.85 / 0.45 trigram thresholds against this catalogue. A measured resolution-rate study (what share of real prescription names resolve exactly, by trigram, or not at all) is the natural thesis result and needs this catalogue loaded in a real database first.
+
+---
+
+## Addendum: fix pass after the fresh review (2026-10-06)
+
+A fresh reviewer found data-quality problems in the code this plan produced. They were fixed in
+one test-first pass; the code in Tasks 2–6 above is the **pre-fix version** and the repository
+holds the fixed one. What changed, and the figures that replace the ones in Task 7:
+
+- **Ambiguous names (C1, I1):** products sharing a key that disagree on any salt or strength no
+  longer give anyone the plain key; each is named after its own ingredients (`seradol 10
+  haloperidol 10`). `buildLoadSet` reports `ambiguousKeys` and `ambiguousBrands`.
+- **Normalised names (I5):** every stored `normalized_name` is passed through `normalizeBrandName`.
+  A renamed injection is therefore `azithral 500 powder for solution for` (the word "injection"
+  is a form word the normaliser removes), not `... for solution for injection`.
+- **Salt names (I2, I3):** more aliases (`serrapeptase`, `prednisolone acetate`, `valproic acid`,
+  `terbutaline sulfate` and others); `hyclate`, `tromethamine` and `micronized` stripped; a strip
+  word is never removed when it would leave a bare cation or prefix (`ferrous fumarate`,
+  `dimethyl fumarate`, `lithium succinate`, `chloral hydrate`).
+- **Strengths (I4):** two ingredients mapping to one salt have their mg strengths summed.
+- **Cross-check (M3):** a brand is skipped when its parsed ingredient count differs from the
+  source's own substance count (`skipped.ingredientCountMismatch`, 0 on this data).
+- **Resolver (I6):** a fuzzy match is never auto-accepted when the query has no strength but the
+  matched brand does (`strengthMissing`). `Dolo 65O` now asks for confirmation.
+- **Deferred minors:** micrograms keyed as printed (I7), doubled-number keys, nested
+  `(as (S)-...)` names, brands with unusual strength units, and a CDCI row never replacing an
+  existing LLM-cached row.
+
+Replacement expectations for Task 7 (2026-10-06 download):
+
+| Item | Was | Now |
+|---|---|---|
+| `brandsLoaded` | 92,999 | 92,999 |
+| `skipped` | noGeneric 14, unparseableGeneric 64, exactDuplicate 834 | the same, plus `ingredientCountMismatch 0` |
+| `ambiguousKeys` / `ambiguousBrands` | not reported | 958 / 1,998 |
+| `renamedForCollision` | 3,528 | 4,486 |
+| `multiIngredientBrands` | 28,987 | 28,882 |
+| `brandSaltRows` | 129,544 | 129,439 |
+| `saltsDistinct` | 1,364 | 1,350 |
+| loader inserts (salts / brands / compositions) | 1,326 / 92,969 / 129,514 | 1,311 / 92,970 / 129,410 |
+| database totals (salts / compositions) | 1,365 / 129,562 | 1,350 / 129,458 |
+| cdci brand rows | 92,969 | 92,970 |
+
+Everything else in Task 7's verification table is unchanged. Test counts: 153 tests across 18 files.

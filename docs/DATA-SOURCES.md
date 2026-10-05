@@ -12,7 +12,8 @@ Used to populate the brand and ingredient tables (`db/seed/004_cdci_load.sql`).
 > SNOMED CT® is a registered trademark of SNOMED International. Brand names and trade names
 > are copyright of their respective owners.
 
-- Source: https://www.nrces.in/services/national-releases (June 2026 release).
+- Source: https://www.nrces.in/services/national-releases (release downloaded 2026-10-06,
+  files dated 31 August 2026).
 - Terms: use within India. C-DAC does not warrant the accuracy, completeness or currency of
   the content. Changes made: brand and generic records were parsed into brand, ingredient and
   strength rows, ingredient names were mapped to a common vocabulary, and records that could
