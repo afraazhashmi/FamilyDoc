@@ -124,7 +124,9 @@ create table brands (
   name             text not null,              -- display: 'Dolo 650'
   normalized_name  text not null unique,       -- match key: 'dolo 650'
   manufacturer     text,
-  source           text not null check (source in ('seed','llm','user_confirmed')),
+  cdci_id          text unique,                -- CDCI brand identifier; null for seed/llm rows
+  dose_form        text,                       -- 'oral tablet', 'powder for solution for injection'
+  source           text not null check (source in ('seed','cdci','llm','user_confirmed')),
   confidence       numeric not null default 1.0 check (confidence between 0 and 1),
   verified_at      timestamptz,
   created_at       timestamptz not null default now()
@@ -162,7 +164,7 @@ create table patient_medications (
   raw_name               text not null,        -- exactly as captured: 'Tab. Dolo-650'
   brand_id               uuid references brands(id) on delete set null,
   resolution_source      text not null check (resolution_source in
-                           ('seed','llm','user_confirmed','unresolved')),
+                           ('seed','cdci','llm','user_confirmed','unresolved')),
   resolution_confidence  numeric not null default 0 check (resolution_confidence between 0 and 1),
 
   dose_text              text,                 -- '1 tablet'
@@ -448,3 +450,43 @@ Run this before seeding the full brand table.
 **Spike B — seed data sourcing.** The ONC High Priority interaction list is public and remains the
 basis for `interaction_rules`. The initial `brands` seed (~300 most-prescribed Indian brands)
 needs a sourcing decision pending Spike A's outcome.
+
+## 17. Brand catalogue source (CDCI)
+
+*Added 2026-10-06, after M0–M3 were built.*
+
+The 40 hand-verified seed brands prove the engine; they are not a catalogue. The brand → salt
+table is filled from the **Common Drug Codes for India (CDCI) Flat Files Package**, published by
+the National Resource Centre for EHR Standards (NRCeS) at C-DAC Pune, the body that also built
+the ABDM Drug Registry. It is distributed under CC BY 4.0 for use within India (attribution
+text in `docs/DATA-SOURCES.md`).
+
+**Why this source.** The ABDM registry's JSON API requires credentials we do not hold. The
+Kaggle "Extensive A-Z Medicines Dataset" was evaluated and rejected: it stores at most two
+ingredients per product (6,356 products whose names list three or more strengths are
+truncated) and 477 names carry conflicting compositions. CDCI links each brand to a generic
+whose name lists every ingredient, and the June 2026 release holds 93,911 brands, 10,305
+generics and 3,283 substances.
+
+**What is loaded.** One `brands` row per CDCI brand (`source 'cdci'`, `confidence 0.95`), one
+`brand_salts` row per ingredient, and a `salts` row for every distinct ingredient. Ingredient
+names are mapped onto the seed vocabulary (`acetaminophen` → `paracetamol`) and stripped of
+counter-ions (`pantoprazole sodium` → `pantoprazole`) so loaded brands meet the existing
+interaction rules. Brands whose generic is missing or does not parse completely are skipped
+and counted, never loaded with partial salts. A CDCI brand whose `normalized_name` already
+exists is not inserted: hand-verified seed brands win. For the June 2026 release the loader
+loads 92,999 of 93,911 brands (99.0%).
+
+**Strength policy.** Only plain mass units become `strength_mg`. Concentrations, international
+units and percentages load with a null strength and their raw unit, so the engine reports
+unknown exposure rather than a wrong figure (about one composition in five).
+
+**Known limits.**
+- CDCI holds no interaction severity data: only 321 of 10,305 generics carry a free-text
+  "Interaction with Drugs" note at drug-class level. Interaction rules and daily ceilings stay
+  hand-curated, and their source labels remain to be verified.
+- A strength-less name ("Tab Crocin") matches several strengths by trigram similarity and
+  returns `needs_confirmation`; it is never silently resolved to one strength.
+- Loaded salts have no `max_daily_mg` (null) except the 39 curated ones. Duplicate detection
+  still works without a ceiling; the over-the-limit escalation does not.
+- CDCI states no warranty of accuracy, and every licence status is `UNKNOWN`.

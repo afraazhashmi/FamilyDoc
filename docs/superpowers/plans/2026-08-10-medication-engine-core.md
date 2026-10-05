@@ -15,7 +15,7 @@
 - **Regimen immutability:** the scheduler writes clock times only. It never alters `doseText`, `frequencyPerDay`, or `foodRelation`.
 - **Unresolved exclusion:** medications with `resolutionSource === 'unresolved'` are excluded from duplicate and interaction checks, and reported separately.
 - **Severity vocabulary:** exactly `'major' | 'moderate' | 'minor' | 'info'`. No other values.
-- **Resolution source vocabulary:** exactly `'seed' | 'llm' | 'user_confirmed' | 'unresolved'`.
+- **Resolution source vocabulary:** exactly `'seed' | 'cdci' | 'llm' | 'user_confirmed' | 'unresolved'`. (`'cdci'` added by the CDCI loader plan, 2026-10-06.)
 - **Trigram thresholds:** `AUTO_ACCEPT = 0.85`, `CANDIDATE_MIN = 0.45`. Defined once in `salt-resolver.js` and exported.
 - **Module format:** ES modules (`import`/`export`) in all `src/` files, matching the existing codebase. `next.config.js` stays CommonJS — do not convert it.
 - **Commit style:** Conventional Commits (`feat:`, `test:`, `chore:`, `docs:`), matching existing history.
