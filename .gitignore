@@ -32,3 +32,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Generated CDCI load files (large, reproducible)
+db/generated/
