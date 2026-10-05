@@ -86,6 +86,98 @@ function present(dose) {
   }
 }
 
+/** Builds a lookup of salt-pair → required separation in minutes. */
+function separationIndex(rules) {
+  const index = new Map()
+  for (const r of rules ?? []) {
+    if (r.separationHours == null) continue
+    index.set(`${r.saltAId}|${r.saltBId}`, {
+      minutes: r.separationHours * 60,
+      hours: r.separationHours,
+      mechanism: r.mechanism,
+    })
+  }
+  return index
+}
+
+function lookupSeparation(index, dosesA, dosesB) {
+  for (const sa of dosesA.salts) {
+    for (const sb of dosesB.salts) {
+      const [a, b] = [sa.saltId, sb.saltId].sort()
+      const hit = index.get(`${a}|${b}`)
+      if (hit) return { ...hit, saltA: sa, saltB: sb }
+    }
+  }
+  return null
+}
+
+/**
+ * Pushes colliding doses apart. Food-anchored doses are immovable; if neither
+ * dose can move, or moving would run past bedtime, a conflict is raised instead
+ * of silently producing an unsafe schedule.
+ */
+function applySeparation(doses, rules, prefs) {
+  const index = separationIndex(rules)
+  const conflicts = []
+  if (index.size === 0) return { conflicts }
+
+  const latest = toMinutes(prefs.sleep)
+
+  for (let i = 0; i < doses.length; i++) {
+    for (let j = i + 1; j < doses.length; j++) {
+      const a = doses[i]
+      const b = doses[j]
+      if (a.medId === b.medId) continue
+
+      const rule = lookupSeparation(index, a, b)
+      if (!rule) continue
+
+      const gap = Math.abs(a.minutes - b.minutes)
+      if (gap >= rule.minutes) continue
+
+      const earlier = a.minutes <= b.minutes ? a : b
+      const later = earlier === a ? b : a
+      const target = earlier.minutes + rule.minutes
+
+      const movable = !later.fixed ? later : (!earlier.fixed ? earlier : null)
+
+      if (movable === null || target > latest) {
+        conflicts.push({
+          medications: [a.medication, b.medication],
+          salts: [rule.saltA.name, rule.saltB.name],
+          requiredHours: rule.hours,
+          reason: `${a.medication} and ${b.medication} need ${rule.hours} hours between them, which does not fit within waking hours at their prescribed times.`,
+        })
+        continue
+      }
+
+      if (movable === later) {
+        later.minutes = target
+      } else {
+        // The later dose is fixed, so move the earlier one back behind it.
+        const backwards = later.minutes - rule.minutes
+        if (backwards < toMinutes(prefs.wake)) {
+          conflicts.push({
+            medications: [a.medication, b.medication],
+            salts: [rule.saltA.name, rule.saltB.name],
+            requiredHours: rule.hours,
+            reason: `${a.medication} and ${b.medication} need ${rule.hours} hours between them, which does not fit within waking hours at their prescribed times.`,
+          })
+          continue
+        }
+        movable.minutes = backwards
+      }
+
+      movable.shifted = true
+      movable.reason = `Moved ${rule.hours}h from ${
+        movable === a ? b.medication : a.medication
+      } — ${rule.mechanism}`
+    }
+  }
+
+  return { conflicts }
+}
+
 export function buildSchedule(meds, rules, prefs = DEFAULT_PREFS) {
   const list = meds ?? []
 
@@ -99,7 +191,9 @@ export function buildSchedule(meds, rules, prefs = DEFAULT_PREFS) {
     }))
 
   const doses = placeDoses(list, prefs)
+  const { conflicts } = applySeparation(doses, rules, prefs)
+
   doses.sort((a, b) => a.minutes - b.minutes)
 
-  return { doses: doses.map(present), asNeeded, conflicts: [] }
+  return { doses: doses.map(present), asNeeded, conflicts }
 }
