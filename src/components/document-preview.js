@@ -1,83 +1,46 @@
 'use client'
 
 import { useState } from 'react'
-import { motion } from 'framer-motion'
+import { Button, Card, EmptyState, Icon, Spinner } from '@/components/ui'
 import { cn } from '@/lib/utils'
 
+/** The original file, so the reading can always be checked against it. */
 export default function DocumentPreview({ signedUrl, fileType }) {
   const [loaded, setLoaded] = useState(false)
   const isPDF = fileType === 'application/pdf'
 
+  if (!signedUrl) {
+    return <EmptyState icon="file" title="The original file is not available" />
+  }
+
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: 'easeOut', delay: 0.22 }}
-      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden"
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 dark:border-slate-800">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">File Preview</h2>
-        {signedUrl && (
-          <a
-            href={signedUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-1 text-xs font-medium text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 transition-colors duration-150"
-          >
-            Open in new tab
-            <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-            </svg>
-          </a>
-        )}
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">The original</h2>
+        <Button as="a" href={signedUrl} target="_blank" rel="noopener noreferrer" variant="secondary" size="sm">
+          Open in a new tab <Icon name="chevronRight" className="h-4 w-4" />
+        </Button>
       </div>
 
-      {/* Content */}
-      {!signedUrl ? (
-        <div className="flex flex-col items-center gap-2 py-14">
-          <div className="w-11 h-11 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-            <svg className="w-5 h-5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-          </div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">File not available</p>
-        </div>
-      ) : isPDF ? (
+      {isPDF ? (
         <div className="relative">
-          {/* Loading overlay */}
           {!loaded && (
-            <div className="absolute inset-0 flex items-center justify-center bg-slate-50 dark:bg-slate-800/60 z-10 h-120">
-              <svg className="w-6 h-6 animate-spin text-sky-500" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z" />
-              </svg>
+            <div className="absolute inset-0 z-10 flex h-[30rem] items-center justify-center bg-slate-50 dark:bg-slate-800/60">
+              <Spinner className="h-7 w-7 text-brand-700 dark:text-brand-300" />
             </div>
           )}
-          <iframe
-            src={signedUrl}
-            title="PDF Preview"
-            className="w-full h-120 sm:h-170"
-            onLoad={() => setLoaded(true)}
-          />
+          <iframe src={signedUrl} title="The original document (PDF)" className="h-[30rem] w-full sm:h-[42rem]" onLoad={() => setLoaded(true)} />
         </div>
       ) : (
         <div className="p-4">
-          {/* Image placeholder while loading */}
-          {!loaded && (
-            <div className="w-full h-64 bg-slate-100 dark:bg-slate-800 rounded-xl animate-pulse" />
-          )}
+          {!loaded && <div className="h-64 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />}
           <img
-            src={signedUrl}
-            alt="Document"
-            className={cn(
-              'w-full rounded-xl object-contain max-h-150',
-              !loaded && 'hidden'
-            )}
+            src={signedUrl} alt="The original document"
+            className={cn('max-h-[38rem] w-full rounded-xl object-contain', !loaded && 'hidden')}
             onLoad={() => setLoaded(true)}
           />
         </div>
       )}
-    </motion.div>
+    </Card>
   )
 }

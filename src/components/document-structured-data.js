@@ -1,132 +1,80 @@
 'use client'
 
-import { motion } from 'framer-motion'
-import { cn } from '@/lib/utils'
+import { Badge, Card } from '@/components/ui'
 
-// ── Shared primitives ─────────────────────────────────────────────────────────
-
-function SectionCard({ title, delay = 0, children }) {
+function Section({ title, children }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: 'easeOut', delay }}
-      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden"
-    >
-      <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800">
-        <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-50">{title}</h3>
-      </div>
+    <Card className="overflow-hidden">
+      <h3 className="border-b border-slate-200 bg-slate-50 px-5 py-3 text-lg font-bold text-slate-900 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-50">{title}</h3>
       <div className="p-5">{children}</div>
-    </motion.div>
+    </Card>
   )
 }
 
-function Field({ label, value }) {
+function Fact({ label, value }) {
   if (!value) return null
   return (
     <div>
-      <p className="text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide mb-0.5">
-        {label}
-      </p>
-      <p className="text-sm font-medium text-slate-800 dark:text-slate-200">{value}</p>
+      <dt className="text-sm text-slate-600 dark:text-slate-300">{label}</dt>
+      <dd className="text-lg font-semibold text-slate-900 dark:text-slate-50">{value}</dd>
     </div>
   )
 }
 
-// ── Prescription view ─────────────────────────────────────────────────────────
-
 function PrescriptionView({ data }) {
-  const {
-    patient_name, doctor_name, age, hospital,
-    issue, diagnosis, medications, tests,
-  } = data
-
-  const hasMeds  = Array.isArray(medications) && medications.length > 0
-  const hasTests = Array.isArray(tests)       && tests.length > 0
+  const { patient_name, doctor_name, age, hospital, issue, diagnosis, medications, tests } = data
+  const hasMeds = Array.isArray(medications) && medications.length > 0
+  const hasTests = Array.isArray(tests) && tests.length > 0
 
   return (
     <div className="space-y-4">
-      {/* Patient details */}
-      <SectionCard title="Patient Details" delay={0.1}>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-          <Field label="Patient"  value={patient_name} />
-          <Field label="Age"      value={age} />
-          <Field label="Doctor"   value={doctor_name} />
-          <Field label="Hospital" value={hospital} />
-        </div>
-
+      <Section title="Who and why">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+          <Fact label="Patient" value={patient_name} />
+          <Fact label="Age" value={age} />
+          <Fact label="Doctor" value={doctor_name} />
+          <Fact label="Hospital" value={hospital} />
+        </dl>
         {(issue || diagnosis) && (
-          <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-            <Field label="Issue / Complaint" value={issue} />
-            <Field label="Diagnosis"         value={diagnosis} />
-          </div>
+          <dl className="mt-4 space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+            <Fact label="Complaint" value={issue} />
+            <Fact label="Diagnosis" value={diagnosis} />
+          </dl>
         )}
-      </SectionCard>
+      </Section>
 
-      {/* Medications */}
       {hasMeds && (
-        <SectionCard title={`Medications · ${medications.length}`} delay={0.15}>
-          <div>
+        <Section title={`Medicines (${medications.length})`}>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {medications.map((med, i) => (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, x: -8 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut', delay: 0.15 + i * 0.05 }}
-                className="flex items-center justify-between py-3 border-b border-slate-100 dark:border-slate-800 last:border-0"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-2 h-2 rounded-full bg-emerald-400 dark:bg-emerald-500 shrink-0" />
-                  <span className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">
-                    {med.name}
-                  </span>
-                </div>
-                {med.dosage && (
-                  <span className="ml-3 text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-2.5 py-1 rounded-full shrink-0">
-                    {med.dosage}
-                  </span>
-                )}
-              </motion.div>
+              <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
+                <span className="text-lg font-semibold text-slate-900 dark:text-slate-50">{med.name}</span>
+                {med.dosage && <Badge>{med.dosage}</Badge>}
+              </li>
             ))}
-          </div>
-        </SectionCard>
+          </ul>
+        </Section>
       )}
 
-      {/* Tests ordered */}
       {hasTests && (
-        <SectionCard title="Tests Ordered" delay={0.2}>
-          <div>
-            {tests.map((test, i) => {
-              const label = typeof test === 'string' ? test : test?.name ?? String(test)
-              return (
-                <div
-                  key={i}
-                  className="flex items-center gap-2.5 py-2.5 border-b border-slate-100 dark:border-slate-800 last:border-0"
-                >
-                  <div className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
-                  <span className="text-sm text-slate-700 dark:text-slate-300">{label}</span>
-                </div>
-              )
-            })}
-          </div>
-        </SectionCard>
+        <Section title="Tests ordered">
+          <ul className="space-y-2 text-lg text-slate-800 dark:text-slate-100">
+            {tests.map((test, i) => <li key={i}>{typeof test === 'string' ? test : test?.name ?? String(test)}</li>)}
+          </ul>
+        </Section>
       )}
     </div>
   )
 }
 
-// ── Report view ───────────────────────────────────────────────────────────────
-
-function diagnosisStyle(str) {
-  if (!str) return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-  const d = str.toLowerCase()
-  if (d.includes('normal') || d.includes('negative') || d.includes('within'))
-    return 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400'
-  if (d.includes('high') || d.includes('elevated') || d.includes('abnormal') || d.includes('positive'))
-    return 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400'
-  if (d.includes('low') || d.includes('deficient'))
-    return 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400'
-  return 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+// The status is shown in words as well as colour, so it never depends on colour alone.
+function statusTone(str) {
+  const d = (str ?? '').toLowerCase()
+  if (!d) return 'neutral'
+  if (d.includes('normal') || d.includes('negative') || d.includes('within')) return 'good'
+  if (d.includes('high') || d.includes('elevated') || d.includes('abnormal') || d.includes('positive')) return 'alert'
+  if (d.includes('low') || d.includes('deficient')) return 'warn'
+  return 'neutral'
 }
 
 function ReportView({ data }) {
@@ -135,77 +83,35 @@ function ReportView({ data }) {
 
   return (
     <div className="space-y-4">
-      {/* Lab info */}
-      <SectionCard title="Lab Details" delay={0.1}>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-4">
-          <Field label="Lab"         value={lab_name} />
-          <Field label="Patient"     value={patient_name} />
-          <Field label="Technician"  value={technician_name} />
-        </div>
-      </SectionCard>
+      <Section title="The lab">
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-4">
+          <Fact label="Lab" value={lab_name} />
+          <Fact label="Patient" value={patient_name} />
+          <Fact label="Technician" value={technician_name} />
+        </dl>
+      </Section>
 
-      {/* Test results table */}
       {hasTests && (
-        <SectionCard title={`Test Results · ${tests.length}`} delay={0.15}>
-          {/* Horizontal scroll on mobile */}
-          <div className="overflow-x-auto -mx-5">
-            <table className="w-full min-w-120">
-              <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="text-left text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide py-2 pl-5 pr-3">
-                    Test
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide py-2 px-3">
-                    Baseline
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide py-2 px-3">
-                    Result
-                  </th>
-                  <th className="text-left text-[11px] font-medium text-slate-400 dark:text-slate-500 uppercase tracking-wide py-2 pl-3 pr-5">
-                    Status
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {tests.map((test, i) => (
-                  <motion.tr
-                    key={i}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 0.15 + i * 0.04 }}
-                    className="border-b border-slate-100 dark:border-slate-800 last:border-0"
-                  >
-                    <td className="text-sm font-medium text-slate-800 dark:text-slate-200 py-3 pl-5 pr-3 align-top">
-                      {test.name}
-                    </td>
-                    <td className="text-sm text-slate-500 dark:text-slate-400 py-3 px-3 align-top">
-                      {test.baseline_value ?? '—'}
-                    </td>
-                    <td className="text-sm font-semibold text-slate-700 dark:text-slate-200 py-3 px-3 align-top">
-                      {test.calculated_value ?? '—'}
-                    </td>
-                    <td className="py-3 pl-3 pr-5 align-top">
-                      {test.diagnosis && (
-                        <span className={cn(
-                          'text-[11px] font-medium px-2 py-0.5 rounded-full whitespace-nowrap',
-                          diagnosisStyle(test.diagnosis)
-                        )}>
-                          {test.diagnosis}
-                        </span>
-                      )}
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </SectionCard>
+        <Section title={`Test results (${tests.length})`}>
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+            {tests.map((test, i) => (
+              <li key={i} className="space-y-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-lg font-semibold text-slate-900 dark:text-slate-50">{test.name}</span>
+                  {test.diagnosis && <Badge tone={statusTone(test.diagnosis)}>{test.diagnosis}</Badge>}
+                </div>
+                <p className="text-slate-700 dark:text-slate-200">
+                  Result: <span className="font-semibold">{test.calculated_value ?? '—'}</span>
+                  {test.baseline_value && <span className="text-slate-600 dark:text-slate-300"> · Usual range: {test.baseline_value}</span>}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </Section>
       )}
     </div>
   )
 }
-
-// ── Export ────────────────────────────────────────────────────────────────────
 
 export default function DocumentStructuredData({ docType, extractedData }) {
   if (!extractedData) return null

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { searchMedicines } from '@/lib/meds-client'
-import { INPUT } from '@/components/med-ui'
+import { Icon, Spinner, inputClass } from '@/components/ui'
 
 /** Debounced medicine/ingredient search. Calls onPick with a suggestion, or { kind: 'text', label } for free text. */
-export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or ingredient…', disabled }) {
+export default function MedSearchBox({ onPick, placeholder = 'Type a medicine name…', disabled, autoFocus }) {
   const [text, setText] = useState('')
   const [results, setResults] = useState([])
   const [open, setOpen] = useState(false)
@@ -57,13 +57,18 @@ export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or
 
   return (
     <div className="relative">
+      <Icon name="search" className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-500" />
+      {loading && <Spinner className="absolute right-4 top-1/2 h-5 w-5 -translate-y-1/2 text-brand-700 dark:text-brand-300" />}
       <input
         type="text"
         role="combobox"
+        aria-label="Search for a medicine"
         aria-expanded={open}
         aria-controls="med-suggestions"
         aria-autocomplete="list"
         aria-activedescendant={active >= 0 ? `med-option-${active}` : undefined}
+        autoComplete="off"
+        autoFocus={autoFocus}
         value={text}
         disabled={disabled}
         placeholder={placeholder}
@@ -72,16 +77,15 @@ export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={onKeyDown}
-        className={INPUT}
+        className={cn(inputClass, 'pl-12')}
       />
       {open && showFreeText && (
         <ul
           id="med-suggestions"
           role="listbox"
-          className="absolute z-20 mt-1 w-full max-h-72 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg"
+          className="absolute z-20 mt-2 max-h-72 w-full overflow-auto rounded-2xl border border-slate-200 bg-white shadow-lg dark:border-slate-700 dark:bg-slate-900"
         >
-          {loading && rows.length === 1 && <li className="px-3 py-2 text-sm text-slate-400">Searching…</li>}
-          {error && <li className="px-3 py-2 text-sm text-red-500">{error}</li>}
+          {error && <li className="px-4 py-3 font-medium text-red-800 dark:text-red-200">{error}</li>}
           {rows.map((row, i) => (
             <li
               key={row.key}
@@ -91,20 +95,21 @@ export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or
               onMouseDown={e => { e.preventDefault(); pick(row) }}
               onMouseEnter={() => setActive(i)}
               className={cn(
-                'px-3 py-2 cursor-pointer text-sm',
-                i === active ? 'bg-sky-50 dark:bg-sky-900/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800'
+                'min-h-12 cursor-pointer px-4 py-2.5 border-b border-slate-100 last:border-0 dark:border-slate-800',
+                i === active ? 'bg-brand-50 dark:bg-slate-800' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
               )}
             >
               {row.kind === 'text' ? (
-                <span className="text-slate-500 dark:text-slate-400">
-                  Can&apos;t find it? Add <span className="font-medium text-slate-700 dark:text-slate-200">&ldquo;{row.label}&rdquo;</span> as not identified
+                <span className="text-slate-700 dark:text-slate-200">
+                  Can&apos;t find it? Add <span className="font-semibold">&ldquo;{row.label}&rdquo;</span> anyway
+                  <span className="block text-sm text-slate-600 dark:text-slate-300">It will not be included in the checks.</span>
                 </span>
               ) : (
                 <>
-                  <span className="font-medium text-slate-900 dark:text-slate-50">{row.label}</span>
-                  {row.kind === 'salt' && <span className="ml-2 text-xs text-sky-600 dark:text-sky-400">generic</span>}
+                  <span className="font-semibold text-slate-900 dark:text-slate-50">{row.label}</span>
+                  {row.kind === 'salt' && <span className="ml-2 text-sm font-medium text-brand-800 dark:text-brand-300">ingredient only</span>}
                   {row.kind === 'brand' && row.detail && (
-                    <span className="block text-xs text-slate-500 dark:text-slate-400 truncate">{row.detail}</span>
+                    <span className="block truncate text-sm text-slate-600 dark:text-slate-300">{row.detail}</span>
                   )}
                 </>
               )}

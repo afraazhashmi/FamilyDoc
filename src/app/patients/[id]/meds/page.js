@@ -1,57 +1,49 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Link from 'next/link'
-import { useParams } from 'next/navigation'
-import { supabase } from '@/lib/supabase'
-import {
-  scanStrip, fetchMedications, fetchReview, previewReview, saveMedications, patchMedication,
-} from '@/lib/meds-client'
-import { resizeImage } from '@/lib/image-resize'
-import {
-  draftFromBrand, draftFromSalt, addSaltToDraft, draftUnresolved, draftToPayload, cleanDefaults,
-} from '@/lib/meds/drafts'
+import { fetchMedications, fetchReview, previewReview, saveMedications, patchMedication } from '@/lib/meds-client'
+import { draftToPayload, cleanDefaults } from '@/lib/meds/drafts'
 import { openRowKey } from '@/lib/meds/medication-input'
-import CameraModal from '@/components/camera-modal'
-import MedSearchBox from '@/components/med-search-box'
-import ConfirmCard from '@/components/confirm-card'
-import MedTray from '@/components/med-tray'
-import MedList from '@/components/med-list'
+import { usePatient } from '@/components/patient-context'
+import AddMedicineSheet from '@/components/add-medicine-sheet'
+import ReviewSheet from '@/components/review-sheet'
+import AttentionBanner, { DISCLAIMER } from '@/components/attention-banner'
 import FindingsPanel from '@/components/findings-panel'
-import TodayTimeline from '@/components/today-timeline'
-import { CARD, BTN_PRIMARY, BTN_GHOST, INPUT } from '@/components/med-ui'
+import { MedicineCard, PendingCard } from '@/components/medicine-card'
+import { Banner, Button, Card, EmptyState, Icon, Sheet, useToast } from '@/components/ui'
 
 const EMPTY_DEFAULTS = { start_date: '', duration_days: '', prescribed_by: '' }
 const keyOf = d => openRowKey({ brand_id: d.brandId, raw_name: d.rawName })
 
-export default function PatientMedsPage() {
-  const { id: patientId } = useParams()
-  const nextId = useRef(0)
-  const newId = () => `d${++nextId.current}`
+function ListSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true">
+      {[0, 1].map(i => <div key={i} className="h-44 animate-pulse rounded-2xl bg-slate-200 dark:bg-slate-800" />)}
+    </div>
+  )
+}
 
-  const [patient, setPatient] = useState(null)
+export default function MedicinesPage() {
+  const { patient, patientId } = usePatient()
+  const { toast, show } = useToast()
+
   const [meds, setMeds] = useState([])
-  const [review, setReview] = useState({ findings: [], schedule: null, notCounted: [], checked: 0 })
+  const [review, setReview] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [busyId, setBusyId] = useState(null)
+  const [stopTarget, setStopTarget] = useState(null)
 
-  const [card, setCard] = useState(null) // { scan, photoUrl, localId } | { draft }
-  const [pendingSalt, setPendingSalt] = useState(null) // suggestion awaiting a strength
-  const [strength, setStrength] = useState('')
-  const [extending, setExtending] = useState(null) // generic draft receiving another ingredient
+  const [addOpen, setAddOpen] = useState(false)
+  const [reviewOpen, setReviewOpen] = useState(false)
   const [tray, setTray] = useState([])
   const [defaults, setDefaults] = useState(EMPTY_DEFAULTS)
   const [saving, setSaving] = useState(false)
   const [failedIndex, setFailedIndex] = useState(null)
+  const [saveError, setSaveError] = useState('')
   const [preview, setPreview] = useState(null)
   const [previewLoading, setPreviewLoading] = useState(false)
   const [previewError, setPreviewError] = useState('')
-
-  const [cameraOpen, setCameraOpen] = useState(false)
-  const [scanning, setScanning] = useState(false)
-  const fileInput = useRef(null)
 
   const reload = useCallback(async () => {
     try {
@@ -66,32 +58,28 @@ export default function PatientMedsPage() {
     }
   }, [patientId])
 
-  useEffect(() => {
-    supabase.from('patients').select('id,name').eq('id', patientId).maybeSingle().then(({ data }) => setPatient(data))
-    reload()
-  }, [patientId, reload])
+  useEffect(() => { reload() }, [reload])
 
-  // Preview the checks for the tray, debounced, ignoring stale answers.
+  // "Add a medicine" from the Today page lands here ready to add.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('add') === '1') setAddOpen(true)
+  }, [])
+
+  // Preview the checks for what has been added so far, debounced, ignoring stale answers.
   const previewSeq = useRef(0)
   useEffect(() => {
     if (tray.length === 0) {
       // Also retire any request still in flight, so a late answer cannot repaint an empty tray.
       previewSeq.current++
-      setPreview(null)
-      setPreviewError('')
-      setPreviewLoading(false)
+      setPreview(null); setPreviewError(''); setPreviewLoading(false)
       return
     }
     const id = ++previewSeq.current
     setPreviewLoading(true)
     const timer = setTimeout(async () => {
       try {
-        const body = { medications: tray.map(draftToPayload), defaults: cleanDefaults(defaults) }
-        const out = await previewReview(patientId, body)
-        if (id === previewSeq.current) {
-          setPreview(out)
-          setPreviewError('')
-        }
+        const out = await previewReview(patientId, { medications: tray.map(draftToPayload), defaults: cleanDefaults(defaults) })
+        if (id === previewSeq.current) { setPreview(out); setPreviewError('') }
       } catch (err) {
         if (id === previewSeq.current) setPreviewError(err.message)
       } finally {
@@ -102,7 +90,7 @@ export default function PatientMedsPage() {
     // `meds` is a dependency so the preview re-runs when the saved list changes (a save, a stop).
   }, [tray, defaults, patientId, meds])
 
-  // Warn before leaving with unsaved medicines.
+  // Warn before leaving with medicines that are not saved yet.
   useEffect(() => {
     if (tray.length === 0) return
     const warn = e => { e.preventDefault(); e.returnValue = '' }
@@ -110,184 +98,212 @@ export default function PatientMedsPage() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [tray.length])
 
-  // Release the strip photo's object URL if the page goes away with a card still open.
-  const photoUrlRef = useRef(null)
-  useEffect(() => { photoUrlRef.current = card?.photoUrl ?? null }, [card])
-  useEffect(() => () => { if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current) }, [])
-
-  function closeCard() {
-    if (card?.photoUrl) URL.revokeObjectURL(card.photoUrl)
-    setCard(null)
-    setExtending(null)
-  }
-
-  function onPick(row) {
-    setNotice('')
-    if (row.kind === 'brand') setCard({ draft: draftFromBrand(row, newId()) })
-    else if (row.kind === 'salt') { setPendingSalt(row); setStrength('') }
-    else setCard({ draft: draftUnresolved(row.label, newId()) })
-  }
-
-  function submitStrength(e) {
-    e.preventDefault()
-    try {
-      const mg = Number(strength)
-      const draft = extending ? addSaltToDraft(extending, pendingSalt, mg) : draftFromSalt(pendingSalt, mg, newId())
-      setCard({ draft })
-      setPendingSalt(null)
-      setExtending(null)
-    } catch (err) {
-      setNotice(err.message)
-    }
-  }
-
-  async function onScanFile(file) {
-    setNotice('')
-    setScanning(true)
-    try {
-      const small = await resizeImage(file)
-      const scan = await scanStrip(patientId, small)
-      if (scan.verification.outcome === 'unreadable') {
-        const reason = scan.verification.reason
-        setNotice(reason === 'no_known_salts'
-          ? 'We could read the strip, but none of its ingredients are in our database. Try typing the medicine instead.'
-          : reason === 'unconfirmed_candidate'
-            ? 'We found a brand with a similar name but the strip did not show its ingredients, so we cannot confirm it. Try a clearer photo of the composition, or type the medicine.'
-            : 'We could not read that strip. Try a sharper, well-lit photo of the printed side, or type the name.')
-        return
-      }
-      setCard({ scan, photoUrl: URL.createObjectURL(small), localId: newId() })
-    } catch (err) {
-      setNotice(err.message)
-    } finally {
-      setScanning(false)
-    }
-  }
-
   function addToTray(draft) {
     if (tray.some(t => keyOf(t) === keyOf(draft))) {
-      setNotice(`${draft.rawName} is already in the tray.`)
-    } else {
-      setTray(t => [...t, draft])
-      setNotice('')
+      return { ok: false, message: `${draft.rawName} is already in this list.` }
     }
-    closeCard()
+    setTray(t => [...t, draft])
+    return { ok: true }
+  }
+
+  function removeFromTray(localId) {
+    setFailedIndex(null)
+    setSaveError('')
+    setTray(t => {
+      const next = t.filter(d => d.localId !== localId)
+      if (next.length === 0) setReviewOpen(false)
+      return next
+    })
   }
 
   async function saveAll() {
     setSaving(true)
     setFailedIndex(null)
+    setSaveError('')
     try {
       const out = await saveMedications(patientId, { medications: tray.map(draftToPayload), defaults: cleanDefaults(defaults) })
-      setNotice(`Saved ${out.medications.length} ${out.medications.length === 1 ? 'medicine' : 'medicines'}.`)
+      const n = out.medications.length
       setTray([])
       setDefaults(EMPTY_DEFAULTS)
+      setReviewOpen(false)
+      show(`Saved ${n} ${n === 1 ? 'medicine' : 'medicines'}`)
       await reload()
     } catch (err) {
-      setNotice(err.message)
+      setSaveError(err.message)
       if (Number.isInteger(err.body?.index)) setFailedIndex(err.body.index)
     } finally {
       setSaving(false)
     }
   }
 
-  async function change(id, body) {
+  async function change(id, body, message) {
     setBusyId(id)
     try {
       await patchMedication(id, body)
+      if (message) show(message)
       await reload()
     } catch (err) {
-      setNotice(err.message)
+      show(err.message)
     } finally {
       setBusyId(null)
     }
   }
 
-  async function confirmAll(ids) {
-    setBusyId(ids[0])
-    try {
-      for (const id of ids) await patchMedication(id, { action: 'confirm' })
-    } catch (err) {
-      setNotice(err.message)
-    } finally {
-      setBusyId(null)
-      await reload()
-    }
+  async function confirmStop() {
+    const target = stopTarget
+    setStopTarget(null)
+    await change(target.id, { action: 'stop' }, target.status === 'pending' ? `${target.raw_name} dismissed` : `${target.raw_name} marked as stopped`)
   }
+
+  const pending = meds.filter(m => m.status === 'pending')
+  const active = meds.filter(m => m.status === 'active' && m.active)
+  const finished = meds.filter(m => m.status === 'stopped' || m.status === 'completed' || (m.status === 'active' && !m.active))
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-6 space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <Link href="/dashboard" className="text-sm text-sky-600 dark:text-sky-400 hover:underline">← Back</Link>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-50">
-            {patient ? `${patient.name}'s medicines` : 'Medicines'}
-          </h1>
-        </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-2xl font-bold text-slate-900 dark:text-slate-50">Medicines</h2>
+        <Button size="lg" onClick={() => setAddOpen(true)}><Icon name="plus" /> Add a medicine</Button>
       </div>
 
-      <section className={`${CARD} p-4 space-y-3`}>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1">
-            <MedSearchBox
-              onPick={onPick}
-              disabled={Boolean(card) || scanning}
-              placeholder={extending ? `Ingredient to add to ${extending.rawName}…` : 'Type a medicine name or ingredient…'}
-            />
+      {tray.length > 0 && (
+        <Banner level="note" title={`${tray.length} ${tray.length === 1 ? 'medicine is' : 'medicines are'} added but not saved yet`}>
+          <div className="mt-2">
+            <Button variant="go" onClick={() => setReviewOpen(true)}><Icon name="check" /> Review and save</Button>
           </div>
-          <button type="button" className={BTN_PRIMARY} disabled={Boolean(card) || scanning} onClick={() => setCameraOpen(true)}>
-            {scanning ? 'Reading strip…' : 'Scan strip'}
-          </button>
-          <button type="button" className={BTN_GHOST} disabled={Boolean(card) || scanning} onClick={() => fileInput.current?.click()}>
-            Upload photo
-          </button>
-          <input
-            ref={fileInput} type="file" accept="image/*" className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onScanFile(f) }}
-          />
-        </div>
-
-        {pendingSalt && (
-          <form onSubmit={submitStrength} className="flex flex-wrap items-end gap-2">
-            <label className="text-xs text-slate-500 dark:text-slate-400 space-y-1">
-              Strength of {pendingSalt.label} (mg)
-              <input className={`${INPUT} w-40`} inputMode="decimal" value={strength} onChange={e => setStrength(e.target.value)} placeholder="500" autoFocus />
-            </label>
-            <button type="submit" className={BTN_PRIMARY}>Continue</button>
-            <button type="button" className={BTN_GHOST} onClick={() => { setPendingSalt(null); setExtending(null) }}>Cancel</button>
-          </form>
-        )}
-
-        {notice && <p role="status" className="text-sm text-amber-700 dark:text-amber-300">{notice}</p>}
-      </section>
-
-      {card && (
-        <ConfirmCard
-          draft={card.draft} scan={card.scan} photoUrl={card.photoUrl} localId={card.localId}
-          onAdd={addToTray} onCancel={closeCard}
-          onAddIngredient={d => { setExtending(d); setCard(null) }}
-        />
+        </Banner>
       )}
 
-      <MedTray
-        tray={tray} defaults={defaults} onDefaults={setDefaults}
-        onRemove={id => { setFailedIndex(null); setTray(t => t.filter(d => d.localId !== id)) }}
-        onSave={saveAll} saving={saving} failedIndex={failedIndex}
-        preview={preview} previewLoading={previewLoading} previewError={previewError}
+      {loading && <ListSkeleton />}
+
+      {!loading && error && (
+        <Card className="space-y-3 p-6">
+          <p role="alert" className="font-medium text-red-800 dark:text-red-200">We could not load the medicines: {error}</p>
+          <Button variant="secondary" onClick={reload}>Try again</Button>
+        </Card>
+      )}
+
+      {!loading && !error && (
+        <>
+          <AttentionBanner review={review} />
+
+          {pending.length > 0 && (
+            <section className="space-y-4" aria-label="Waiting for you to confirm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xl font-bold text-slate-900 dark:text-slate-50">Please confirm</h3>
+                  <p className="text-slate-700 dark:text-slate-200">We read these from a prescription. They only count in the checks once you confirm them.</p>
+                </div>
+                <Button
+                  variant="secondary" disabled={Boolean(busyId)}
+                  onClick={async () => {
+                    setBusyId(pending[0].id)
+                    try { for (const m of pending) await patchMedication(m.id, { action: 'confirm' }); show('All confirmed') }
+                    catch (err) { show(err.message) }
+                    finally { setBusyId(null); await reload() }
+                  }}
+                >
+                  Confirm all
+                </Button>
+              </div>
+              {pending.map(m => (
+                <PendingCard
+                  key={m.id} med={m} busy={busyId === m.id}
+                  onConfirm={(id, edits) => change(id, { action: 'confirm', ...edits }, `${m.raw_name} confirmed`)}
+                  onDismiss={setStopTarget}
+                />
+              ))}
+            </section>
+          )}
+
+          {active.length === 0 && pending.length === 0 ? (
+            <EmptyState
+              icon="pill" title={`No medicines for ${patient.name} yet`}
+              action={<Button size="lg" onClick={() => setAddOpen(true)}><Icon name="plus" /> Add a medicine</Button>}
+            >
+              Scan the strip from a packet, or search for the medicine by name.
+            </EmptyState>
+          ) : (
+            active.length > 0 && (
+              <section className="space-y-4" aria-label="Medicines being taken">
+                <h3 className="text-xl font-bold text-slate-900 dark:text-slate-50">Taking now</h3>
+                {active.map(m => (
+                  <MedicineCard
+                    key={m.id} med={m} schedule={review?.schedule} busy={busyId === m.id}
+                    onStop={setStopTarget}
+                    onReminders={(id, r) => change(id, { action: 'edit', reminder_times: r.times, reminders_enabled: r.enabled })}
+                  />
+                ))}
+              </section>
+            )
+          )}
+
+          {finished.length > 0 && (
+            <details className="rounded-2xl bg-slate-100 p-4 text-slate-800 dark:bg-slate-800/60 dark:text-slate-100">
+              <summary className="cursor-pointer font-medium">Stopped, finished or not started yet ({finished.length})</summary>
+              <ul className="mt-2 list-disc space-y-1 pl-6">{finished.map(m => <li key={m.id}>{m.raw_name}</li>)}</ul>
+            </details>
+          )}
+
+          {review && (review.findings.length > 0 || review.notCounted.length > 0) && (
+            <details className="group rounded-2xl">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 font-semibold text-brand-800 dark:text-brand-300">
+                <Icon name="chevronDown" className="h-5 w-5 transition-transform duration-200 group-open:rotate-180" />
+                See the full details of the checks
+              </summary>
+              <div className="mt-3"><FindingsPanel findings={review.findings} notCounted={review.notCounted} /></div>
+            </details>
+          )}
+
+          <p className="text-sm text-slate-600 dark:text-slate-400">{DISCLAIMER}</p>
+        </>
+      )}
+
+      <AddMedicineSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        patientId={patientId}
+        addedCount={tray.length}
+        onAdd={addToTray}
+        onReview={() => { setAddOpen(false); setReviewOpen(true) }}
       />
 
-      <MedList
-        meds={meds} schedule={review.schedule} busyId={busyId} loading={loading} error={error}
-        onConfirm={(id, edits) => change(id, { action: 'confirm', ...edits })}
-        onConfirmAll={confirmAll}
-        onStop={id => change(id, { action: 'stop' })}
-        onReminders={(id, r) => change(id, { action: 'edit', reminder_times: r.times, reminders_enabled: r.enabled })}
+      <ReviewSheet
+        open={reviewOpen}
+        onClose={() => setReviewOpen(false)}
+        tray={tray}
+        defaults={defaults}
+        onDefaults={setDefaults}
+        onRemove={removeFromTray}
+        onSave={saveAll}
+        onAddMore={() => { setReviewOpen(false); setAddOpen(true) }}
+        saving={saving}
+        preview={preview}
+        previewLoading={previewLoading}
+        previewError={saveError || previewError}
+        failedIndex={failedIndex}
       />
 
-      <FindingsPanel findings={review.findings} notCounted={review.notCounted} medCount={review.checked} loading={loading} error={error} />
-      <TodayTimeline schedule={review.schedule} />
+      <Sheet
+        open={Boolean(stopTarget)} onClose={() => setStopTarget(null)}
+        title={stopTarget?.status === 'pending' ? `Not ${stopTarget?.raw_name}?` : `Mark ${stopTarget?.raw_name} as stopped?`}
+        footer={(
+          <div className="flex gap-3">
+            <Button variant="secondary" size="lg" className="flex-1" onClick={() => setStopTarget(null)}>Keep it</Button>
+            <Button variant="danger" size="lg" className="flex-1" onClick={confirmStop}>
+              {stopTarget?.status === 'pending' ? 'Yes, remove it' : 'Yes, mark as stopped'}
+            </Button>
+          </div>
+        )}
+      >
+        <p className="text-slate-700 dark:text-slate-200">
+          {stopTarget?.status === 'pending'
+            ? 'It will be removed from the list of medicines to confirm.'
+            : 'It will leave today\'s timetable and the checks. This only updates your list; it is not medical advice to stop a medicine.'}
+        </p>
+      </Sheet>
 
-      <CameraModal open={cameraOpen} onClose={() => setCameraOpen(false)} onCapture={onScanFile} />
-    </main>
+      {toast}
+    </div>
   )
 }

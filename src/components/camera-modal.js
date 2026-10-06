@@ -123,12 +123,12 @@ export default function CameraModal({ open, onClose, onCapture }) {
         >
           {/* Top bar */}
           <div className="flex items-center justify-between px-5 pt-12 sm:pt-5 pb-4 shrink-0">
-            <span className="text-white/70 text-sm font-medium tracking-wide">
-              {camState === S.CAPTURED ? 'Review photo' : 'Scan document'}
+            <span className="text-white text-lg font-semibold">
+              {camState === S.CAPTURED ? 'Is the photo clear?' : 'Hold steady and fill the frame'}
             </span>
             <button
               onClick={onClose}
-              className="w-10 h-10 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 transition-colors duration-150 cursor-pointer"
+              className="w-11 h-11 flex items-center justify-center rounded-full bg-white/15 hover:bg-white/25 transition-colors duration-150 cursor-pointer"
               aria-label="Close camera"
             >
               <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -225,13 +225,13 @@ export default function CameraModal({ open, onClose, onCapture }) {
               <div className="flex w-full gap-3">
                 <button
                   onClick={retake}
-                  className="flex-1 px-4 py-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white text-sm font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex-1 min-h-14 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white text-lg font-semibold transition-colors duration-150 cursor-pointer"
                 >
                   Retake
                 </button>
                 <button
                   onClick={usePhoto}
-                  className="flex-1 px-4 py-3.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium transition-colors duration-150 cursor-pointer"
+                  className="flex-1 min-h-14 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-lg font-semibold transition-colors duration-150 cursor-pointer"
                 >
                   Use this photo
                 </button>

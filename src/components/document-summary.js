@@ -1,24 +1,18 @@
 'use client'
 
-import { motion } from 'framer-motion'
+import { Badge, Card } from '@/components/ui'
 
 export default function DocumentSummary({ summary }) {
   if (!summary) return null
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: 'easeOut', delay: 0.08 }}
-      className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 shadow-sm"
-    >
-      <div className="flex items-center gap-2 mb-3">
-        <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">Summary</h2>
-        <span className="text-[10px] font-bold bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 px-1.5 py-0.5 rounded-md tracking-wide">
-          AI
-        </span>
+    <Card className="space-y-2 p-5">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-xl font-bold text-slate-900 dark:text-slate-50">In short</h2>
+        <Badge tone="info">Written by AI</Badge>
       </div>
-      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">{summary}</p>
-    </motion.div>
+      <p className="text-lg leading-relaxed text-slate-800 dark:text-slate-100">{summary}</p>
+      <p className="text-sm text-slate-600 dark:text-slate-400">Please check it against the original document below.</p>
+    </Card>
   )
 }

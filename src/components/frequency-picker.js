@@ -1,11 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { SLOT_NAMES } from '@/lib/meds/frequency'
 import {
   FREQUENCY_OPTIONS, frequencyLabel, optionForCode, slotsFromCode, slotsToCode,
 } from '@/lib/meds/drafts'
-import { INPUT } from '@/components/med-ui'
+import { inputClass } from '@/components/ui'
 
 const SLOT_LABELS = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Evening', night: 'Night' }
 
@@ -13,7 +13,8 @@ const SLOT_LABELS = { morning: 'Morning', afternoon: 'Afternoon', evening: 'Even
  * "How often" in plain words. `value` is the stored code ('' | 'BD' | '1-0-0-1'…) and `onChange`
  * receives a code, so the rest of the app is unchanged; the person only ever sees words.
  */
-export default function FrequencyPicker({ value, onChange, label = 'How often', labelClass = '' }) {
+export default function FrequencyPicker({ value, onChange, label = 'How often' }) {
+  const id = useId()
   // The dropdown can say "choose the times" while no time is ticked yet (the code is still empty).
   const [custom, setCustom] = useState(optionForCode(value) === 'custom')
   const choice = custom ? 'custom' : optionForCode(value)
@@ -35,27 +36,25 @@ export default function FrequencyPicker({ value, onChange, label = 'How often', 
   }
 
   return (
-    <div className={`space-y-2 ${labelClass}`}>
-      <label className="block space-y-1">
-        <span>{label}</span>
-        <select className={INPUT} value={choice} onChange={e => pick(e.target.value)}>
-          {FREQUENCY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      </label>
+    <div className="space-y-2">
+      <label htmlFor={id} className="block font-medium text-slate-800 dark:text-slate-100">{label}</label>
+      <select id={id} className={inputClass} value={choice} onChange={e => pick(e.target.value)}>
+        {FREQUENCY_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      </select>
 
       {choice === 'custom' && (
-        <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
+        <fieldset className="flex flex-wrap gap-x-5 gap-y-1 pt-1">
           <legend className="sr-only">Times of day</legend>
           {SLOT_NAMES.map(s => (
-            <label key={s} className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-200">
-              <input type="checkbox" checked={slots.includes(s)} onChange={() => toggle(s)} />
+            <label key={s} className="flex min-h-11 items-center gap-2 text-base text-slate-800 dark:text-slate-100 cursor-pointer">
+              <input type="checkbox" className="h-5 w-5 accent-cyan-700" checked={slots.includes(s)} onChange={() => toggle(s)} />
               {SLOT_LABELS[s]}
             </label>
           ))}
         </fieldset>
       )}
 
-      {value && <span className="block text-slate-400">{frequencyLabel(value)}</span>}
+      {value && <p className="text-sm text-slate-600 dark:text-slate-300">{frequencyLabel(value)}</p>}
     </div>
   )
 }
