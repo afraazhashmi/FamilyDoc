@@ -1,8 +1,76 @@
 @import "tailwindcss";
 
+/* Dark mode is a class on <html>, set from the saved choice or the system (see layout.js),
+   so the toggle in the header can override the system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --color-primary: #0ea5e9;
-  --color-primary-dark: #0284c7;
-  --color-teal: #14b8a6;
-  --color-teal-dark: #0f9488;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* Brand: calm cyan. 700+ is used for anything carrying white text or small text on white (4.5:1). */
+  --color-brand-50: #ecfeff;
+  --color-brand-100: #cffafe;
+  --color-brand-200: #a5f3fc;
+  --color-brand-300: #67e8f9;
+  --color-brand-400: #22d3ee;
+  --color-brand-500: #0891b2;
+  --color-brand-600: #0e7490;
+  --color-brand-700: #0e7490;
+  --color-brand-800: #155e75;
+  --color-brand-900: #164e63;
+
+  /* Surfaces */
+  --color-canvas: #f3f9fa;
+
+  /* Older screens still say "sky"; point them at the same accessible cyan. */
+  --color-sky-50: #ecfeff;
+  --color-sky-100: #cffafe;
+  --color-sky-200: #a5f3fc;
+  --color-sky-300: #67e8f9;
+  --color-sky-400: #0891b2;
+  --color-sky-500: #0e7490;
+  --color-sky-600: #155e75;
+  --color-sky-700: #164e63;
+  --color-primary: #0e7490;
+  --color-primary-dark: #155e75;
+  --color-teal: #0f766e;
+  --color-teal-dark: #115e59;
+}
+
+/* 17px base: every rem-sized class grows with it, so text is comfortable without zooming. */
+html {
+  font-size: 106.25%;
+  -webkit-text-size-adjust: 100%;
+  color-scheme: light;
+}
+
+/* Scrollbars, date pickers and dropdowns follow the chosen theme too. */
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  line-height: 1.55;
+}
+
+/* A clear, consistent keyboard focus ring everywhere. */
+:focus-visible {
+  outline: 3px solid #0891b2;
+  outline-offset: 2px;
+  border-radius: 0.5rem;
+}
+
+.dark :focus-visible {
+  outline-color: #67e8f9;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

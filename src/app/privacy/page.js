@@ -36,7 +36,7 @@ export default function PrivacyPage() {
       <Section heading="How your documents are processed">
         <p>
           When you upload a document, its contents are sent to{' '}
-          <a href="https://groq.com" className="text-sky-500 hover:text-sky-600">Groq</a>,
+          <a href="https://groq.com" className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900 dark:text-brand-300 dark:hover:text-brand-200">Groq</a>,
           which runs a language model to read the document and extract structured
           fields such as medications, tests and diagnoses. Groq processes the
           content to return that result.
@@ -52,7 +52,7 @@ export default function PrivacyPage() {
       <Section heading="Where your data is stored">
         <p>
           Records and uploaded files are stored with{' '}
-          <a href="https://supabase.com" className="text-sky-500 hover:text-sky-600">Supabase</a>{' '}
+          <a href="https://supabase.com" className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900 dark:text-brand-300 dark:hover:text-brand-200">Supabase</a>{' '}
           (Postgres and object storage). Database row-level security policies
           restrict every record to the account that created it, and uploaded
           files live in a private bucket that is not publicly readable.
@@ -98,7 +98,7 @@ export default function PrivacyPage() {
       <Section heading="Contact">
         <p>
           Questions about this policy:{' '}
-          <a href="mailto:afraazprojects@gmail.com" className="text-sky-500 hover:text-sky-600">
+          <a href="mailto:afraazprojects@gmail.com" className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900 dark:text-brand-300 dark:hover:text-brand-200">
             afraazprojects@gmail.com
           </a>
         </p>

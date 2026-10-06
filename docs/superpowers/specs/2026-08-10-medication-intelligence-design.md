@@ -124,7 +124,9 @@ create table brands (
   name             text not null,              -- display: 'Dolo 650'
   normalized_name  text not null unique,       -- match key: 'dolo 650'
   manufacturer     text,
-  source           text not null check (source in ('seed','llm','user_confirmed')),
+  cdci_id          text unique,                -- CDCI brand identifier; null for seed/llm rows
+  dose_form        text,                       -- 'oral tablet', 'powder for solution for injection'
+  source           text not null check (source in ('seed','cdci','llm','user_confirmed')),
   confidence       numeric not null default 1.0 check (confidence between 0 and 1),
   verified_at      timestamptz,
   created_at       timestamptz not null default now()
@@ -162,7 +164,7 @@ create table patient_medications (
   raw_name               text not null,        -- exactly as captured: 'Tab. Dolo-650'
   brand_id               uuid references brands(id) on delete set null,
   resolution_source      text not null check (resolution_source in
-                           ('seed','llm','user_confirmed','unresolved')),
+                           ('seed','cdci','llm','user_confirmed','unresolved')),
   resolution_confidence  numeric not null default 0 check (resolution_confidence between 0 and 1),
 
   dose_text              text,                 -- '1 tablet'
@@ -448,3 +450,61 @@ Run this before seeding the full brand table.
 **Spike B — seed data sourcing.** The ONC High Priority interaction list is public and remains the
 basis for `interaction_rules`. The initial `brands` seed (~300 most-prescribed Indian brands)
 needs a sourcing decision pending Spike A's outcome.
+
+## 17. Brand catalogue source (CDCI)
+
+*Added 2026-10-06, after M0–M3 were built.*
+
+The 40 hand-verified seed brands prove the engine; they are not a catalogue. The brand → salt
+table is filled from the **Common Drug Codes for India (CDCI) Flat Files Package**, published by
+the National Resource Centre for EHR Standards (NRCeS) at C-DAC Pune, the body that also built
+the ABDM Drug Registry. It is distributed under CC BY 4.0 for use within India (attribution
+text in `docs/DATA-SOURCES.md`).
+
+**Why this source.** The ABDM registry's JSON API requires credentials we do not hold. The
+Kaggle "Extensive A-Z Medicines Dataset" was evaluated and rejected: it stores at most two
+ingredients per product (6,356 products whose names list three or more strengths are
+truncated) and 477 names carry conflicting compositions. CDCI links each brand to a generic
+whose name lists every ingredient, and the release downloaded on 2026-10-06 (files dated 31 August 2026) holds 93,911 brands, 10,305
+generics and 3,283 substances.
+
+**What is loaded.** One `brands` row per CDCI brand (`source 'cdci'`, `confidence 0.95`), one
+`brand_salts` row per ingredient, and a `salts` row for every distinct ingredient. Ingredient
+names are mapped onto the seed vocabulary (`acetaminophen` → `paracetamol`) and stripped of
+counter-ions (`pantoprazole sodium` → `pantoprazole`) so loaded brands meet the existing
+interaction rules. Brands whose generic is missing or does not parse completely are skipped
+and counted, never loaded with partial salts. A CDCI brand whose `normalized_name` already
+exists is not inserted: hand-verified seed brands win. For the 2026-10-06 download the loader
+builds 92,999 of 93,911 brands (99.0%); 29 of those share a name with a seed brand, so 92,970
+are inserted. 14 brands have no generic record, 64 have a generic that does not parse, and 834
+are exact duplicates.
+
+**Ambiguous names.** A fresh review found that CDCI reuses one brand name (and one first
+strength) for different medicines: "Seradol 10" is haloperidol in one record and serrapeptase
+in another, and "Ramcor H 12.5" exists with ramipril 5 mg and 2.5 mg. The loader therefore
+compares the full set of salts and strengths of every product sharing a key. If the oral
+products disagree, none of them keeps the plain key; each is stored under a name that carries
+its own ingredients (`seradol 10 haloperidol 10`). A lookup then falls through to a
+confirmation prompt instead of silently returning whichever record has the lowest identifier.
+For the 2026-10-06 download, 958 keys covering 1,998 brands are ambiguous. Every stored name
+is passed through `normalizeBrandName`, so it is exactly what the resolver would produce for
+the same text.
+
+**Strength policy.** Only plain mass units become `strength_mg`. Concentrations, international
+units and percentages load with a null strength and their raw unit, so the engine reports
+unknown exposure rather than a wrong figure (about one composition in five).
+
+**Known limits.**
+- CDCI holds no interaction severity data: only 321 of 10,305 generics carry a free-text
+  "Interaction with Drugs" note at drug-class level. Interaction rules and daily ceilings stay
+  hand-curated, and their source labels remain to be verified.
+- A strength-less name ("Tab Crocin") matches several strengths by trigram similarity. The
+  resolver never auto-accepts a fuzzy match when the query names no strength but the matched
+  brand has one (`strengthMissing`), nor when the two strengths differ (`strengthMismatch`);
+  both return `needs_confirmation`. A garbled strength ("Dolo 65O") is treated the same way.
+  The cost is more confirmation prompts, which is the intended bias for a safety tool.
+- Names written in micrograms ("Alprax 250 mcg") are keyed on the number as printed, so a
+  prescription saying "Alprax 0.25" does not match exactly and falls back to a confirmation.
+- Loaded salts have no `max_daily_mg` (null) except the 39 curated ones. Duplicate detection
+  still works without a ceiling; the over-the-limit escalation does not.
+- CDCI states no warranty of accuracy, and every licence status is `UNKNOWN`.

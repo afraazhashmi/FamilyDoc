@@ -63,7 +63,7 @@ export default function TermsPage() {
       <Section heading="Contact">
         <p>
           Questions:{' '}
-          <a href="mailto:afraazprojects@gmail.com" className="text-sky-500 hover:text-sky-600">
+          <a href="mailto:afraazprojects@gmail.com" className="font-medium text-brand-800 underline underline-offset-2 hover:text-brand-900 dark:text-brand-300 dark:hover:text-brand-200">
             afraazprojects@gmail.com
           </a>
         </p>
