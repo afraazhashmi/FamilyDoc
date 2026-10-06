@@ -126,7 +126,8 @@ function findUnverifiedInput(meds) {
   // so it must be reported here rather than vanish silently.
   const noSalts = m => !m.salts || m.salts.length === 0
   const shaky = meds.filter(
-    m => m.resolutionSource === 'unresolved' || m.resolutionSource === 'llm' || noSalts(m)
+    m => m.resolutionSource === 'unresolved' || m.resolutionSource === 'llm' ||
+      m.resolutionSource === 'strip_printed' || noSalts(m)
   )
   if (shaky.length === 0) return []
 
@@ -141,7 +142,7 @@ function findUnverifiedInput(meds) {
     medications: shaky.map(m => m.rawName),
     mechanism: unresolvedCount > 0
       ? 'Some medicines could not be identified, so they were left out of the checks above.'
-      : 'Some medicine compositions were identified automatically and have not been verified.',
+      : 'Some medicine compositions were read from the strip or identified automatically and have not been verified against the database.',
     advice: 'Confirm these medicines so the checks above can include them.',
     sourceRef: 'Resolution status',
     confidence: 1,
