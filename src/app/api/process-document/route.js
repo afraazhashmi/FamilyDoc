@@ -5,6 +5,9 @@ import { groq } from '@/lib/groq'
 import { generateEmbedding } from '@/lib/embeddings'
 import { TEXT_MODEL, VISION_MODEL } from '@/lib/groq-models'
 import { extractionError as groqExtractionError } from '@/lib/groq-errors'
+import { makeDbDeps } from '@/lib/meds/db-deps'
+import { buildPendingRows } from '@/lib/meds/ingest'
+import { dropDuplicateOpenRows } from '@/lib/meds/review'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -40,7 +43,7 @@ When doc_type is "prescription", extracted_data must be:
   "hospital": string | null,
   "issue": string | null,
   "diagnosis": string | null,
-  "medications": [{ "name": string, "dosage": string }],
+  "medications": [{ "name": string, "dosage": string, "frequency": string | null, "duration_days": number | null, "food_relation": "before" | "after" | "with" | null }],
   "tests": [string]
 }
 
@@ -82,7 +85,7 @@ When doc_type is "prescription", extracted_data must be:
   "hospital": string | null,
   "issue": string | null,
   "diagnosis": string | null,
-  "medications": [{ "name": string, "dosage": string }],
+  "medications": [{ "name": string, "dosage": string, "frequency": string | null, "duration_days": number | null, "food_relation": "before" | "after" | "with" | null }],
   "tests": [string]
 }
 
@@ -342,11 +345,36 @@ export async function POST(request) {
     console.error('[process-document] Storage upload failed:', err.message)
   }
 
+  // ── 10b. Suggest medicines for review ────────────────────────────────────
+  // Never fails the upload: the document is already saved at this point.
+  let suggestedMedications = 0
+  if (extractedDoc.doc_type === 'prescription') {
+    try {
+      const candidates = await buildPendingRows(extractedDoc.extracted_data?.medications, {
+        deps: makeDbDeps(supabaseAdmin),
+        base: { user_id: userId, patient_id: patientId, document_id: documentId },
+        docDate: safeDate,
+      })
+      const { data: open } = await supabaseAdmin
+        .from('patient_medications').select('brand_id,raw_name,status')
+        .eq('patient_id', patientId).in('status', ['pending', 'active'])
+      const { keep } = dropDuplicateOpenRows(candidates, open ?? [])
+      if (keep.length > 0) {
+        const { error: suggestError } = await supabaseAdmin.from('patient_medications').insert(keep)
+        if (suggestError) throw suggestError
+        suggestedMedications = keep.length
+      }
+    } catch (err) {
+      console.error('[process-document] medication suggestions failed:', err.message)
+    }
+  }
+
   // ── 11. Return success ───────────────────────────────────────────────────
   return NextResponse.json({
     success: true,
     document_id: documentId,
     doc_type: extractedDoc.doc_type,
     summary: extractedDoc.summary,
+    suggested_medications: suggestedMedications,
   })
 }
