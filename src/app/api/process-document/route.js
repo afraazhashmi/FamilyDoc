@@ -3,21 +3,12 @@ import { createClient } from '@supabase/supabase-js'
 import { PDFParse } from 'pdf-parse'
 import { groq } from '@/lib/groq'
 import { generateEmbedding } from '@/lib/embeddings'
+import { TEXT_MODEL, VISION_MODEL } from '@/lib/groq-models'
+import { extractionError as groqExtractionError } from '@/lib/groq-errors'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
 const MAX_TEXT_LENGTH = 12000
-
-// Groq retires models fairly often — when extraction starts failing with
-// "The model ... does not exist", check https://api.groq.com/openai/v1/models
-// for what is currently served and update these two constants.
-//
-// TEXT_MODEL is not a reasoning model in practice and returns JSON directly.
-// VISION_MODEL is, and spends its whole output budget on reasoning tokens
-// unless reasoning is turned off — which surfaces as a confusing
-// `json_validate_failed` error with an empty `failed_generation`.
-const TEXT_MODEL = 'openai/gpt-oss-120b'
-const VISION_MODEL = 'qwen/qwen3.8-27b'
 
 const SYSTEM_PROMPT = `You are a medical document parser. Extract structured data and return ONLY valid JSON.
 Rules:
@@ -105,30 +96,7 @@ When doc_type is "report", extracted_data must be:
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
-// Groq errors reach the user as a raw blob otherwise. The free tier allows
-// only ~1000 output tokens per minute, so a second upload in quick succession
-// legitimately fails and the user needs to know to simply wait.
-function extractionError(err) {
-  const status = err?.status ?? err?.response?.status
-  const message = err?.message ?? String(err)
-
-  if (status === 429 || /rate.?limit|too large for model|tokens per minute/i.test(message)) {
-    return {
-      body: { error: 'The document reader is busy right now. Please wait a minute and try again.' },
-      status: 429,
-    }
-  }
-  if (status === 404 || /does not exist or you do not have access/i.test(message)) {
-    // The configured model was retired — the user cannot fix this, so say so
-    // plainly rather than blaming their document.
-    console.error('[process-document] model unavailable:', message)
-    return {
-      body: { error: 'Document processing is temporarily unavailable. Please try again later.' },
-      status: 503,
-    }
-  }
-  return { body: { error: `Document extraction failed: ${message}` }, status: 422 }
-}
+const extractionError = err => groqExtractionError(err, '[process-document]')
 
 function normaliseArrays(extractedData) {
   if (!extractedData) return extractedData
