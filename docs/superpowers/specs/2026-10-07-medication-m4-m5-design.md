@@ -138,9 +138,13 @@ normalisation; equal means equal within rounding, not "close".
 | Outcome | Condition | Saved as | Counts in checks |
 |---|---|---|---|
 | `verified` | Brand resolved **and** salt set and strengths equal | the brand's own source; confidence = min(brand, 0.95) | yes |
+| `database_only` | Brand resolved but nothing legible was printed to compare | the brand's own source; confidence = min(brand, 0.95) | yes |
 | `mismatch` | Brand resolved but composition differs | user picks printed or database version; saved as `user_confirmed`. Both versions are kept in `verification` | yes, after the user's choice |
 | `printed_only` | Brand not in DB, composition readable and salts all exist in `salts` | `resolution_source = 'strip_printed'`, confidence 0.7 | yes, flagged as unverified |
 | `unreadable` | Nothing usable | not saved; prompt to retake or type | n/a |
+
+A fuzzy candidate (`needs_confirmation`) is compared exactly like an exact match and the result is
+marked `viaCandidate`; the user always confirms on the card.
 
 Printed salts that do not exist in `salts` are not invented: the row is `printed_only` with those
 salts shown to the user but **excluded from checks**, and the unverified-input finding names them.
