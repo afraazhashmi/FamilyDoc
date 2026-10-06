@@ -171,8 +171,9 @@ create unique index pm_one_open_row on patient_medications
 
 Plus `match_brands(q, min_sim, lim)` and `search_medicines(q, lim)` SQL functions over the existing
 `brands_trgm_idx` and `salts`. Migration `005` is applied by the user in the SQL editor, as for
-`001`–`003`. Strip photos use the existing `medical-docs` bucket at
-`{user_id}/{patient_id}/strips/{medication_id}`.
+`001`–`003`. `strip_photo_path` is added to the table but unused in this milestone: photos are
+shown on the confirmation card from the browser and are not stored. Storing them needs a
+multipart save route and is deferred.
 
 **Active means** `status = 'active'` and (`end_date is null` or `end_date >= current_date`), computed
 at read time; expiry is not written back. Different brands sharing a salt are still separate rows,
