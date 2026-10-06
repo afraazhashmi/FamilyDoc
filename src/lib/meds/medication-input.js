@@ -175,3 +175,38 @@ export function buildPatch(body) {
   if (Object.keys(patch).length === 0) return { ok: false, error: 'Nothing to change' }
   return { ok: true, patch }
 }
+
+const MAX_BATCH = 20
+
+/**
+ * Validates a whole batch against what the database says about the referenced
+ * brands and salts. All or nothing: the first bad row rejects the batch.
+ */
+export function prepareBatch(body, { brandsById, knownSaltIds }) {
+  const items = body?.medications
+  if (!Array.isArray(items) || items.length === 0) return { ok: false, error: 'No medicines to save', index: null }
+  if (items.length > MAX_BATCH) return { ok: false, error: `At most ${MAX_BATCH} medicines at a time`, index: null }
+
+  const rows = []
+  const seen = new Set()
+
+  for (let index = 0; index < items.length; index++) {
+    if (!items[index] || typeof items[index] !== 'object') return { ok: false, error: 'Invalid medicine', index }
+
+    const merged = mergeDefaults(items[index], body.defaults)
+    const brand = isUuid(merged.brand_id) ? brandsById.get(merged.brand_id) ?? null : null
+    const checked = validateMedication(merged, brand)
+    if (!checked.ok) return { ok: false, error: checked.error, index }
+
+    for (const c of checked.row.custom_composition ?? []) {
+      if (!knownSaltIds.has(c.salt_id)) return { ok: false, error: 'Unknown salt', index }
+    }
+
+    const key = openRowKey(checked.row)
+    if (seen.has(key)) return { ok: false, error: 'The same medicine appears twice in this batch', index }
+    seen.add(key)
+    rows.push(checked.row)
+  }
+
+  return { ok: true, rows }
+}
