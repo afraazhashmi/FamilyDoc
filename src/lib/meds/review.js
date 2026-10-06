@@ -78,6 +78,10 @@ export function assembleReview({ rows, saltsByBrand, saltsById, rules }, today, 
   const notCounted = [
     ...rows.filter(r => r.status === 'pending').map(r => ({ id: r.id, name: r.raw_name, reason: 'pending' })),
     ...active.filter(m => m.resolutionSource === 'unresolved').map(m => ({ id: m.id, name: m.rawName, reason: 'unresolved' })),
+    // Counted, but some printed ingredients are not in our database, so the check is only partial.
+    ...rows
+      .filter(r => isActive(r, today) && r.verification?.excludedSalts?.length > 0)
+      .map(r => ({ id: r.id, name: r.raw_name, reason: 'partial', detail: r.verification.excludedSalts.join(', ') })),
   ]
 
   return {

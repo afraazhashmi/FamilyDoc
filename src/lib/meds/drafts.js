@@ -19,6 +19,9 @@ function base(over) {
 
 const saltText = salts => salts.map(s => (s.strengthMg != null ? `${s.name} ${fmt(s.strengthMg)} mg` : s.name)).join(' + ')
 
+/** 'paracetamol 650 mg + ibuprofen': what a saved or matched medicine contains, for a confirm screen. */
+export const describeSalts = salts => saltText(salts ?? [])
+
 function validStrength(mg) {
   if (typeof mg !== 'number' || !(mg > 0) || mg >= 100000) throw new Error('Enter a strength in mg')
 }
@@ -86,8 +89,9 @@ export function draftFromScan(scan, { choice = 'database', localId } = {}) {
     case 'mismatch':
       if (choice === 'printed') {
         if (v.usableSalts.length === 0 || v.excludedSalts.length > 0) throw new Error('The printed composition cannot be used')
+        // The printed side contradicted the catalogue, so it keeps strip-printed trust (counted but flagged unverified).
         return base({
-          localId, rawName: scan.printed.brandName ?? saltText(v.usableSalts), resolution: 'user_confirmed',
+          localId, rawName: scan.printed.brandName ?? saltText(v.usableSalts), resolution: 'strip_printed',
           entrySource: 'strip', badge: 'user_chose_printed', compositionText: saltText(v.usableSalts), verification,
           customComposition: v.usableSalts.map(s => ({ salt_id: s.saltId, strength_mg: s.strengthMg, unit: 'mg' })),
         })

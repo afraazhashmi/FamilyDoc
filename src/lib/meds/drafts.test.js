@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   draftFromBrand, draftFromSalt, addSaltToDraft, draftUnresolved, draftFromScan, draftToPayload,
-  describeFrequency, describeDifference, cleanDefaults, badgeForRow, reminderTimesFor,
+  describeFrequency, describeDifference, cleanDefaults, badgeForRow, reminderTimesFor, describeSalts,
 } from './drafts'
 
 const doloBrand = { id: 'b1', name: 'Dolo 650', salts: [{ saltId: 's-para', name: 'paracetamol', strengthMg: 650 }] }
@@ -68,7 +68,8 @@ describe('draftFromScan', () => {
 
   it('lets the user choose the printed version of a mismatch', () => {
     const d = draftFromScan(scan({ outcome: 'mismatch' }), { choice: 'printed', localId: 'd' })
-    expect(d).toMatchObject({ resolution: 'user_confirmed', brandId: null, badge: 'user_chose_printed' })
+    // The printed side contradicted the catalogue, so it stays at strip-printed trust.
+    expect(d).toMatchObject({ resolution: 'strip_printed', brandId: null, badge: 'user_chose_printed' })
     expect(d.customComposition).toEqual([{ salt_id: 's-para', strength_mg: 500, unit: 'mg' }])
   })
 
@@ -139,6 +140,15 @@ describe('cleanDefaults', () => {
       .toEqual({ start_date: '2026-10-07', duration_days: 5, prescribed_by: 'Dr Rao' })
     expect(cleanDefaults({ start_date: '', duration_days: '', prescribed_by: '' })).toEqual({})
     expect(cleanDefaults({ duration_days: 'abc' })).toEqual({})
+  })
+})
+
+describe('describeSalts', () => {
+  it('lists each ingredient with its strength so a confirm shows what was matched', () => {
+    expect(describeSalts([{ name: 'paracetamol', strengthMg: 650 }, { name: 'ibuprofen', strengthMg: null }]))
+      .toBe('paracetamol 650 mg + ibuprofen')
+    expect(describeSalts([])).toBe('')
+    expect(describeSalts(undefined)).toBe('')
   })
 })
 

@@ -6,7 +6,7 @@ const TITLES = {
   unverified_input: 'Not fully checked',
 }
 
-const NOT_COUNTED = { pending: 'waiting for your confirmation', unresolved: 'not identified' }
+const NOT_COUNTED = { pending: 'waiting for your confirmation', unresolved: 'not identified', partial: 'checked without' }
 
 export const DISCLAIMER =
   'For information only, not medical advice. Please talk to your doctor or pharmacist about anything here. FamilyDoc never tells you to start, stop or change a medicine.'
@@ -50,7 +50,7 @@ export default function FindingsPanel({ title = 'Checks', findings, notCounted =
 
       {notCounted.length > 0 && (
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Not included in these checks: {notCounted.map(n => `${n.name} (${NOT_COUNTED[n.reason]})`).join('; ')}.
+          Not fully included in these checks: {notCounted.map(n => `${n.name} (${NOT_COUNTED[n.reason]}${n.detail ? ` ${n.detail}` : ''})`).join('; ')}.
         </p>
       )}
 

@@ -134,15 +134,21 @@ function findUnverifiedInput(meds) {
   const unresolvedCount = shaky.filter(
     m => m.resolutionSource === 'unresolved' || noSalts(m)
   ).length
+  // Medicines that were checked, but on a composition nobody has verified against the database.
+  const unverifiedCount = shaky.length - unresolvedCount
+
+  const reasons = []
+  if (unresolvedCount > 0) reasons.push('Some medicines could not be identified, so they were left out of the checks above.')
+  if (unverifiedCount > 0) {
+    reasons.push('Some medicine compositions were read from the strip or identified automatically and have not been verified against the database.')
+  }
 
   return [{
     type: 'unverified_input',
     severity: 'info',
     salts: [],
     medications: shaky.map(m => m.rawName),
-    mechanism: unresolvedCount > 0
-      ? 'Some medicines could not be identified, so they were left out of the checks above.'
-      : 'Some medicine compositions were read from the strip or identified automatically and have not been verified against the database.',
+    mechanism: reasons.join(' '),
     advice: 'Confirm these medicines so the checks above can include them.',
     sourceRef: 'Resolution status',
     confidence: 1,

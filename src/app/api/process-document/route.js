@@ -6,8 +6,8 @@ import { generateEmbedding } from '@/lib/embeddings'
 import { TEXT_MODEL, VISION_MODEL } from '@/lib/groq-models'
 import { extractionError as groqExtractionError } from '@/lib/groq-errors'
 import { makeDbDeps } from '@/lib/meds/db-deps'
-import { buildPendingRows } from '@/lib/meds/ingest'
-import { dropDuplicateOpenRows } from '@/lib/meds/review'
+import { suggestPending } from '@/lib/meds/suggest'
+import { ownsPatient } from '@/lib/api-auth'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -349,24 +349,19 @@ export async function POST(request) {
   // Never fails the upload: the document is already saved at this point.
   let suggestedMedications = 0
   if (extractedDoc.doc_type === 'prescription') {
-    try {
-      const candidates = await buildPendingRows(extractedDoc.extracted_data?.medications, {
-        deps: makeDbDeps(supabaseAdmin),
-        base: { user_id: userId, patient_id: patientId, document_id: documentId },
-        docDate: safeDate,
-      })
-      const { data: open } = await supabaseAdmin
-        .from('patient_medications').select('brand_id,raw_name,status')
-        .eq('patient_id', patientId).in('status', ['pending', 'active'])
-      const { keep } = dropDuplicateOpenRows(candidates, open ?? [])
-      if (keep.length > 0) {
-        const { error: suggestError } = await supabaseAdmin.from('patient_medications').insert(keep)
-        if (suggestError) throw suggestError
-        suggestedMedications = keep.length
-      }
-    } catch (err) {
-      console.error('[process-document] medication suggestions failed:', err.message)
-    }
+    // The service role bypasses row level security, so ownership is checked as the caller first.
+    const callerClient = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+      { global: { headers: { Authorization: `Bearer ${token}` } } }
+    )
+    suggestedMedications = await suggestPending(supabaseAdmin, {
+      deps: makeDbDeps(supabaseAdmin),
+      ownsPatient: await ownsPatient(callerClient, patientId),
+      userId, patientId, documentId,
+      medications: extractedDoc.extracted_data?.medications,
+      docDate: safeDate,
+    })
   }
 
   // ── 11. Return success ───────────────────────────────────────────────────

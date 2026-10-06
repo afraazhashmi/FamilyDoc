@@ -33,6 +33,21 @@ create unique index if not exists pm_one_open_row on patient_medications
   (patient_id, (coalesce(brand_id::text, 'raw:' || lower(raw_name))))
   where status in ('pending','active');
 
+-- ── Writes must target a patient the caller can see ─────────────────────────
+-- 001's policy only checked that user_id was the caller, so any user who knew a patient's id could
+-- insert rows against it; with the open-row index above, those rows would then block that patient's
+-- real owner. The subquery on patients runs with the caller's row level security, so it only finds
+-- patients the caller may see.
+
+drop policy if exists "own medications" on patient_medications;
+create policy "own medications" on patient_medications
+  for all
+  using (auth.uid() = user_id)
+  with check (
+    auth.uid() = user_id
+    and exists (select 1 from patients p where p.id = patient_medications.patient_id)
+  );
+
 -- ── Search functions ────────────────────────────────────────────────────────
 -- PostgREST cannot call similarity() or the % operator, so search goes through
 -- functions. They run as the caller; the tables they read are public-read.

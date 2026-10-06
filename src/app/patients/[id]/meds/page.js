@@ -135,9 +135,12 @@ export default function PatientMedsPage() {
       const small = await resizeImage(file)
       const scan = await scanStrip(patientId, small)
       if (scan.verification.outcome === 'unreadable') {
-        setNotice(scan.verification.reason === 'no_known_salts'
+        const reason = scan.verification.reason
+        setNotice(reason === 'no_known_salts'
           ? 'We could read the strip, but none of its ingredients are in our database. Try typing the medicine instead.'
-          : 'We could not read that strip. Try a sharper, well-lit photo of the printed side, or type the name.')
+          : reason === 'unconfirmed_candidate'
+            ? 'We found a brand with a similar name but the strip did not show its ingredients, so we cannot confirm it. Try a clearer photo of the composition, or type the medicine.'
+            : 'We could not read that strip. Try a sharper, well-lit photo of the printed side, or type the name.')
         return
       }
       setCard({ scan, photoUrl: URL.createObjectURL(small), localId: newId() })

@@ -57,6 +57,53 @@ function checkComposition(comp) {
     typeof c.unit === 'string' && c.unit)
 }
 
+const OUTCOMES = new Set(['verified', 'mismatch', 'printed_only', 'database_only'])
+const DIFF_KINDS = new Set(['extra', 'missing', 'strength'])
+const text = (v, max) => (typeof v === 'string' && v ? v.slice(0, max) : null)
+const numOrNull = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * The scan record kept with a strip entry. Only strip entries may carry one, only whitelisted
+ * fields survive, its size is capped, and its outcome must agree with how the row was resolved:
+ * a client cannot attach a "verified" record to a manual entry to earn the "Matches database" badge.
+ */
+function cleanVerification(v, { entrySource, resolution, brandId }) {
+  if (entrySource !== 'strip' || v == null) return { ok: true, value: null }
+  if (typeof v !== 'object' || !OUTCOMES.has(v.outcome)) return { ok: false }
+
+  const differences = Array.isArray(v.differences) ? v.differences : []
+  const excluded = Array.isArray(v.excludedSalts) ? v.excludedSalts : []
+  const printed = Array.isArray(v.printed) ? v.printed : []
+  if (differences.length > 10 || excluded.length > 10 || printed.length > 12) return { ok: false }
+
+  const recorded = v.brandId ?? null
+  if (recorded !== null && !isUuid(recorded)) return { ok: false }
+
+  const matchesBrand = Boolean(brandId) && recorded === brandId
+  const consistent =
+    (v.outcome === 'verified' || v.outcome === 'database_only') ? resolution === 'brand' && matchesBrand
+    : v.outcome === 'printed_only' ? resolution === 'strip_printed' && !brandId
+    : (resolution === 'user_confirmed' && matchesBrand) || (resolution === 'strip_printed' && !brandId)
+  if (!consistent) return { ok: false }
+
+  return {
+    ok: true,
+    value: {
+      outcome: v.outcome,
+      brandId: recorded,
+      viaCandidate: v.viaCandidate === true,
+      differences: differences
+        .filter(d => d && text(d.name, 80) && DIFF_KINDS.has(d.kind))
+        .map(d => ({ name: text(d.name, 80), kind: d.kind, printedMg: numOrNull(d.printedMg), dbMg: numOrNull(d.dbMg) })),
+      excludedSalts: excluded.map(s => text(s, 80)).filter(Boolean),
+      printed: printed
+        .filter(c => c && text(c.salt, 80))
+        .map(c => ({ salt: text(c.salt, 80), strength: numOrNull(c.strength), unit: text(c.unit, 20) })),
+      expiry: text(v.expiry, 40),
+    },
+  }
+}
+
 export function validateMedication(input, brand) {
   const name = String(input?.raw_name ?? '').trim()
   if (!name || name.length > 200) return { ok: false, error: 'Medicine name is required' }
@@ -107,7 +154,9 @@ export function validateMedication(input, brand) {
       else if (!checkComposition(input.custom_composition)) return { ok: false, error: 'A composition is required' }
       if (!brand) composition = input.custom_composition
       source = 'user_confirmed'
-      confidence = 1
+      // Choosing the database's version of a mismatch is only as trustworthy as that brand record;
+      // a typed generic salt was picked by the user from our own salt list.
+      confidence = brand ? Math.min(Number(brand.confidence), STRIP_CAP) : 1
       break
     case 'unresolved':
       if (input.brand_id || input.custom_composition) {
@@ -117,6 +166,11 @@ export function validateMedication(input, brand) {
       confidence = 0
       break
   }
+
+  const verification = cleanVerification(input.verification, {
+    entrySource: input.entry_source, resolution: input.resolution, brandId,
+  })
+  if (!verification.ok) return { ok: false, error: 'Invalid verification' }
 
   const row = {
     raw_name: name,
@@ -131,7 +185,7 @@ export function validateMedication(input, brand) {
     prescribed_by: blank(input.prescribed_by) ? null : String(input.prescribed_by).slice(0, 120),
     status: 'active',
     entry_source: input.entry_source,
-    verification: input.verification ?? null,
+    verification: verification.value,
     custom_composition: composition,
     reminder_times: reminders.times,
     reminders_enabled: reminders.enabled,

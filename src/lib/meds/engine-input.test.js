@@ -75,6 +75,26 @@ describe('toEngineRule', () => {
   })
 })
 
+describe('unverified-input wording names each cause correctly', () => {
+  const med = (over) => toEngineMed(row(over), para)
+  const text = meds => checkInteractions(meds, []).find(f => f.type === 'unverified_input').mechanism
+
+  it('does not claim a strip-printed medicine was left out of the checks', () => {
+    const t = text([med({ resolution_source: 'strip_printed', resolution_confidence: 0.7 })])
+    expect(t).toMatch(/not been verified/i)
+    expect(t).not.toMatch(/left out/i)
+  })
+
+  it('says unresolved ones were left out, and says so alongside a strip-printed one', () => {
+    const unresolved = med({ id: 'm2', raw_name: 'squiggle', resolution_source: 'unresolved', resolution_confidence: 0 })
+    const printedOnly = med({ resolution_source: 'strip_printed', resolution_confidence: 0.7 })
+    expect(text([unresolved])).toMatch(/left out/i)
+    const both = text([unresolved, printedOnly])
+    expect(both).toMatch(/left out/i)
+    expect(both).toMatch(/not been verified/i)
+  })
+})
+
 describe('strip-printed rows are reported as unverified', () => {
   it('adds an unverified_input finding for a strip_printed medicine', () => {
     const m = toEngineMed(row({ resolution_source: 'strip_printed', resolution_confidence: 0.7 }), para)

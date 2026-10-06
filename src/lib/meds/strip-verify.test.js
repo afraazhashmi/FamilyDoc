@@ -26,6 +26,37 @@ describe('printedSaltName', () => {
   })
 })
 
+describe('salt spellings seen on Indian strips', () => {
+  it('maps common printed spellings onto the catalogue vocabulary', () => {
+    expect(printedSaltName('Amoxycillin Trihydrate IP')).toBe('amoxicillin')
+    expect(printedSaltName('Potassium Clavulanate Diluted IP')).toBe('clavulanic acid')
+    expect(printedSaltName('Azithromycin (as dihydrate)')).toBe('azithromycin')
+    expect(printedSaltName('Vitamin D3 (Cholecalciferol) IP')).toBe('vitamin d3')
+    expect(printedSaltName('Paracetamol eq. to anhydrous')).toBe('paracetamol')
+  })
+
+  it('verifies a salt printed with its salt form against the plain catalogue name', () => {
+    const atorva = { id: 'b-at', name: 'Atorva 10', source: 'cdci', confidence: 0.95,
+      salts: [{ saltId: 's-at', name: 'atorvastatin', strengthMg: 10, maxDailyMg: null }] }
+    const v = verifyStrip(printed([{ salt: 'Atorvastatin Calcium IP', strength: 10, unit: 'mg' }], 'Atorva 10'),
+      resolved(atorva), known)
+    expect(v.outcome).toBe('verified')
+  })
+
+  it('maps a salt-form spelling onto a salt we hold for a brand not in the catalogue', () => {
+    const held = new Map([['esomeprazole', { saltId: 's-es', name: 'esomeprazole', maxDailyMg: null }]])
+    const v = verifyStrip(printed([{ salt: 'Esomeprazole Magnesium Trihydrate', strength: 40, unit: 'mg' }], 'Newbrand'), unresolved, held)
+    expect(v.outcome).toBe('printed_only')
+    expect(v.usableSalts.map(s => s.name)).toEqual(['esomeprazole'])
+  })
+
+  it('does not merge different salts that merely share a word', () => {
+    const v = verifyStrip(printed([{ salt: 'Calcium Carbonate IP', strength: 500, unit: 'mg' }], 'Shelcal'),
+      resolved({ ...dolo, salts: [{ saltId: 's-ca', name: 'calcium', strengthMg: 500, maxDailyMg: null }] }), known)
+    expect(v.outcome).toBe('mismatch')
+  })
+})
+
 describe('toMg', () => {
   it('converts plain mass units', () => {
     expect(toMg(650, 'mg')).toBe(650)
@@ -104,12 +135,38 @@ describe('verifyStrip', () => {
     expect(missing.differences.map(d => `${d.kind}:${d.name}`).sort()).toEqual(['extra:ibuprofen', 'missing:paracetamol'])
   })
 
-  it('does not treat an unknown strength on either side as a mismatch', () => {
+  it('does not call it verified when a strength cannot be compared, but does not call it a mismatch either', () => {
     const noDbStrength = { ...dolo, salts: [{ ...dolo.salts[0], strengthMg: null }] }
     const v = verifyStrip(printed([{ salt: 'Paracetamol', strength: 650, unit: 'mg' }]), resolved(noDbStrength), known)
-    expect(v.outcome).toBe('verified')
+    expect(v.outcome).toBe('database_only')
     const v2 = verifyStrip(printed([{ salt: 'Paracetamol', strength: 5, unit: 'mg/ml' }]), resolved(dolo), known)
-    expect(v2.outcome).toBe('verified')
+    expect(v2.outcome).toBe('database_only')
+    const v3 = verifyStrip(printed([{ salt: 'Paracetamol', strength: null, unit: null }]), resolved(dolo), known)
+    expect(v3.outcome).toBe('database_only')
+  })
+
+  it('never lets a candidate the resolver refused on strength count as a match', () => {
+    const wrongStrength = { status: 'needs_confirmation', brand: null, candidate: dolo, salts: [], strengthMismatch: true, strengthMissing: false }
+    const v = verifyStrip(printed([{ salt: 'Paracetamol IP', strength: null, unit: null }], 'Dolo 500'), wrongStrength, known)
+    expect(v.outcome).toBe('printed_only')
+    expect(v.brand).toBeNull()
+    const missing = { ...wrongStrength, strengthMismatch: false, strengthMissing: true }
+    expect(verifyStrip(printed([{ salt: 'Paracetamol', strength: 500, unit: 'mg' }], 'Dolo'), missing, known).outcome).toBe('printed_only')
+  })
+
+  it('does not accept a candidate with nothing printed to confirm it', () => {
+    const candidate = { status: 'needs_confirmation', brand: null, candidate: dolo, salts: [] }
+    const v = verifyStrip(printed([], 'Dolo 65O'), candidate, known)
+    expect(v.outcome).toBe('unreadable')
+    expect(v.reason).toBe('unconfirmed_candidate')
+  })
+
+  it('reads common unit spellings', () => {
+    expect(toMg(0.65, 'gm')).toBeCloseTo(650)
+    expect(toMg(650, 'mgs')).toBe(650)
+    expect(toMg(650, 'mg.')).toBe(650)
+    expect(toMg(0.65, 'Grams')).toBeCloseTo(650)
+    expect(toMg(500, 'milligram')).toBe(500)
   })
 
   it('compares against a fuzzy candidate and flags that it did', () => {

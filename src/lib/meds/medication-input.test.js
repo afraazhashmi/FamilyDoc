@@ -70,10 +70,23 @@ describe('validateMedication', () => {
     expect(r.row.resolution_confidence).toBe(1)
   })
 
-  it('accepts a user-resolved mismatch that keeps the database brand', () => {
+  it('accepts a user-resolved mismatch that keeps the database brand, never above the brand\'s own trust', () => {
     const r = validateMedication(base({ resolution: 'user_confirmed' }), brand)
     expect(r.ok).toBe(true)
-    expect(r.row).toMatchObject({ brand_id: 'b1', resolution_source: 'user_confirmed', resolution_confidence: 1 })
+    expect(r.row).toMatchObject({ brand_id: 'b1', resolution_source: 'user_confirmed', resolution_confidence: 0.95 })
+    // A client cannot lift a weak brand to full trust by asking for user_confirmed.
+    const weak = validateMedication(base({ resolution: 'user_confirmed' }), { id: 'b1', source: 'llm', confidence: 0.5 })
+    expect(weak.row.resolution_confidence).toBe(0.5)
+    const seed = validateMedication(base({ resolution: 'user_confirmed' }), { id: 'b1', source: 'seed', confidence: 1 })
+    expect(seed.row.resolution_confidence).toBe(0.95)
+  })
+
+  it('keeps typed generic salts at full trust: the user picked the salt from our list', () => {
+    const r = validateMedication({
+      raw_name: 'paracetamol 500 mg', resolution: 'user_confirmed', entry_source: 'manual',
+      custom_composition: [{ salt_id: 's1', strength_mg: 500, unit: 'mg' }],
+    }, null)
+    expect(r.row.resolution_confidence).toBe(1)
   })
 
   it('saves unresolved text with confidence 0 and no brand or composition', () => {
@@ -114,6 +127,47 @@ describe('validateMedication', () => {
     expect(validateMedication(base({ reminder_times: ['08:00', '20:30'], reminders_enabled: true }), brand).ok).toBe(true)
     expect(validateMedication(base({ reminder_times: ['25:00'] }), brand).ok).toBe(false)
     expect(validateMedication(base({ reminder_times: [], reminders_enabled: true }), brand).ok).toBe(false)
+  })
+})
+
+describe('verification record', () => {
+  const B = '11111111-1111-4111-8111-111111111111'
+  const strip = over => ({ raw_name: 'Dolo 650', resolution: 'brand', brand_id: B, entry_source: 'strip', ...over })
+  const good = { outcome: 'verified', brandId: B, viaCandidate: false, differences: [], excludedSalts: [], printed: [{ salt: 'Paracetamol IP', strength: 650, unit: 'mg' }], expiry: '08/2027', extra: 'x'.repeat(5000) }
+  const b = { id: B, source: 'cdci', confidence: 0.95 }
+
+  it('keeps only whitelisted fields of a consistent strip verification', () => {
+    const r = validateMedication(strip({ verification: good }), b)
+    expect(r.ok).toBe(true)
+    expect(Object.keys(r.row.verification).sort()).toEqual(['brandId', 'differences', 'excludedSalts', 'expiry', 'outcome', 'printed', 'viaCandidate'])
+  })
+
+  it('drops a verification sent with a manual entry, so it cannot earn a "matches database" badge', () => {
+    const r = validateMedication(strip({ entry_source: 'manual', verification: good }), b)
+    expect(r.ok).toBe(true)
+    expect(r.row.verification).toBeNull()
+  })
+
+  it('rejects a verification whose outcome contradicts how the row was resolved', () => {
+    expect(validateMedication(strip({ resolution: 'unresolved', brand_id: undefined, verification: good }), null).ok).toBe(false)
+    expect(validateMedication(strip({ verification: { ...good, brandId: '22222222-2222-4222-8222-222222222222' } }), b).ok).toBe(false)
+    expect(validateMedication(strip({ verification: { ...good, outcome: 'sparkling' } }), b).ok).toBe(false)
+    expect(validateMedication(strip({ verification: { ...good, outcome: 'printed_only' } }), b).ok).toBe(false)
+  })
+
+  it('rejects an oversized verification', () => {
+    const many = Array.from({ length: 50 }, () => ({ name: 'x', kind: 'extra', printedMg: 1, dbMg: null }))
+    expect(validateMedication(strip({ verification: { ...good, differences: many } }), b).ok).toBe(false)
+  })
+
+  it('accepts a printed-only strip with excluded salt names', () => {
+    const comp = [{ salt_id: 's1', strength_mg: 500, unit: 'mg' }]
+    const r = validateMedication({
+      raw_name: 'Newbrand', resolution: 'strip_printed', entry_source: 'strip', custom_composition: comp,
+      verification: { outcome: 'printed_only', brandId: null, viaCandidate: false, differences: [], excludedSalts: ['tramadol'], printed: [], expiry: null },
+    }, null)
+    expect(r.ok).toBe(true)
+    expect(r.row.verification.excludedSalts).toEqual(['tramadol'])
   })
 })
 

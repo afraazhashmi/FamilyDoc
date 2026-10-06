@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { Badge, CARD, BTN_PRIMARY, BTN_GHOST, INPUT } from '@/components/med-ui'
-import { badgeForRow, describeFrequency, reminderTimesFor } from '@/lib/meds/drafts'
+import { badgeForRow, describeFrequency, describeSalts, reminderTimesFor } from '@/lib/meds/drafts'
 
 const FREQ_CODES = ['OD', 'BD', 'TDS', 'QID', 'HS', 'SOS', '1-0-1', '1-1-1']
 
@@ -18,7 +18,13 @@ function Row({ med, schedule, busy, onStop, onReminders, children }) {
           <p className="text-sm font-medium text-slate-900 dark:text-slate-50 truncate">{med.raw_name}</p>
           <Badge kind={badgeForRow(med)} />
           {med.salts?.length > 0 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">{med.salts.map(s => s.name).join(' + ')}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">{describeSalts(med.salts)}</p>
+          )}
+          {med.status === 'pending' && (
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              Read from a prescription dated {med.start_date}{med.duration_days ? ` for ${med.duration_days} days` : ', with no end date, so it would stay active until you stop it'}.
+              {med.brand_id ? '' : ' Not matched to a brand.'}
+            </p>
           )}
           <p className="text-xs text-slate-500 dark:text-slate-400">
             {[med.dose_text, med.frequency_code && `${med.frequency_code} (${describeFrequency(med.frequency_code).text})`,

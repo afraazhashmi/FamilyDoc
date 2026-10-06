@@ -119,6 +119,16 @@ describe('assembleReview', () => {
     expect(findings.some(f => f.type === 'unverified_input')).toBe(true)
   })
 
+  it('names printed ingredients that were not recognised, so a partly checked medicine is visible', () => {
+    const printedOnly = row({
+      id: 'm5', raw_name: 'Newbrand', brand_id: null, resolution_source: 'strip_printed', resolution_confidence: 0.7,
+      custom_composition: [{ salt_id: 's-para', strength_mg: 500, unit: 'mg' }],
+      verification: { outcome: 'printed_only', excludedSalts: ['tramadol'] },
+    })
+    const { notCounted } = review([printedOnly])
+    expect(notCounted).toEqual([{ id: 'm5', name: 'Newbrand', reason: 'partial', detail: 'tramadol' }])
+  })
+
   it('builds a schedule from the active rows only', () => {
     const { schedule } = review([row(), row({ id: 'm2', raw_name: 'Combiflam', brand_id: 'b-combi', status: 'pending' })])
     expect(schedule.doses.map(d => d.medication)).toEqual(['Dolo 650', 'Dolo 650'])

@@ -13,14 +13,15 @@ const FREQ_CODES = ['OD', 'BD', 'TDS', 'QID', 'HS', 'SOS', '1-0-0', '1-0-1', '1-
  * here: "Add to tray" hands the finished draft to the page.
  */
 export default function ConfirmCard({ draft, scan, localId, photoUrl, onAdd, onCancel, onAddIngredient }) {
-  const [choice, setChoice] = useState('database')
+  // A mismatch has no default: the user must say which version is right before it can be added.
+  const [choice, setChoice] = useState(null)
   const [doseText, setDoseText] = useState(draft?.doseText ?? '')
   const [frequencyCode, setFrequencyCode] = useState(draft?.frequencyCode ?? '')
   const [foodRelation, setFoodRelation] = useState(draft?.foodRelation ?? '')
 
   const mismatch = scan?.verification.outcome === 'mismatch'
   const current = useMemo(
-    () => (scan ? draftFromScan(scan, { choice, localId }) : draft),
+    () => (scan ? draftFromScan(scan, { choice: choice ?? 'database', localId }) : draft),
     [scan, draft, choice, localId]
   )
   if (!current) return null
@@ -101,7 +102,7 @@ export default function ConfirmCard({ draft, scan, localId, photoUrl, onAdd, onC
         <div className="flex gap-2">
           <button type="button" className={BTN_GHOST} onClick={onCancel}>Cancel</button>
           <button
-            type="button" className={BTN_PRIMARY} disabled={!freq.ok}
+            type="button" className={BTN_PRIMARY} disabled={!freq.ok || (mismatch && !choice)}
             onClick={() => onAdd({ ...current, doseText, frequencyCode, foodRelation })}
           >
             Add to tray

@@ -5,6 +5,9 @@
 insert into auth.users (id) values ('00000000-0000-0000-0000-000000000001') on conflict do nothing;
 insert into patients (id) values ('00000000-0000-0000-0000-0000000000a1') on conflict do nothing;
 
+-- Re-runnable: clear what an earlier run left behind.
+delete from patient_medications where patient_id = '00000000-0000-0000-0000-0000000000a1';
+
 -- 1. New status / sources are accepted.
 insert into patient_medications (user_id, patient_id, raw_name, resolution_source, entry_source, status)
 values ('00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-0000000000a1',
@@ -66,6 +69,20 @@ begin
     raise exception 'FAIL: salt search returned %', r.label;
   end if;
   raise notice 'ok: paracet -> % (%)', r.label, r.detail;
+end $$;
+
+-- 7. Medications may only be written for a patient the caller can see (the policy checks patients,
+--    which has its own row level security), so a user cannot plant rows on someone else's patient.
+do $$
+begin
+  if not exists (
+    select 1 from pg_policies
+    where tablename = 'patient_medications' and policyname = 'own medications'
+      and with_check like '%patients%'
+  ) then
+    raise exception 'FAIL: patient_medications policy does not check patient ownership';
+  end if;
+  raise notice 'ok: medication writes are tied to a visible patient';
 end $$;
 
 select 'verify_005 passed' as result;
