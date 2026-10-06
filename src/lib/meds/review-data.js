@@ -1,5 +1,5 @@
 import { indexSalts } from './review'
-import { isUuid } from './medication-input'
+import { isUuid, MAX_BATCH } from './medication-input'
 
 /**
  * Loads everything the review needs for one patient, using the caller's
@@ -41,7 +41,9 @@ export async function loadMedData(client, patientId, { statuses = ['pending', 'a
 
 /** Looks up the brands and salts a batch refers to, so the batch can be validated without trusting the client. */
 export async function loadBatchLookups(client, items) {
-  const list = Array.isArray(items) ? items : []
+  // One row past the cap is enough for prepareBatch to reject an oversized batch as a 400; looking up
+  // every row of a huge body would turn it into a giant query and a 500.
+  const list = (Array.isArray(items) ? items : []).slice(0, MAX_BATCH + 1)
   const brandIds = unique(list.map(i => i?.brand_id).filter(isUuid))
   const saltIds = unique(
     list.flatMap(i => (Array.isArray(i?.custom_composition) ? i.custom_composition.map(c => c?.salt_id) : [])).filter(isUuid)

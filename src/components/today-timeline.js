@@ -9,6 +9,7 @@ export default function TodayTimeline({ schedule }) {
   return (
     <section className={`${CARD} p-4 space-y-3`}>
       <h2 className="font-semibold text-slate-900 dark:text-slate-50">Today</h2>
+      <p className="text-xs text-slate-400">A suggested timetable from the schedule. Your own reminder times above may differ.</p>
 
       <ol className="space-y-2">
         {doses.map((d, i) => (

@@ -63,10 +63,12 @@ export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or
         aria-expanded={open}
         aria-controls="med-suggestions"
         aria-autocomplete="list"
+        aria-activedescendant={active >= 0 ? `med-option-${active}` : undefined}
         value={text}
         disabled={disabled}
         placeholder={placeholder}
-        onChange={e => { setText(e.target.value); setOpen(true) }}
+        // The old highlight pointed at a row of the previous results, so Enter could pick a stale one.
+        onChange={e => { setText(e.target.value); setActive(-1); setOpen(true) }}
         onFocus={() => setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={onKeyDown}
@@ -83,6 +85,7 @@ export default function MedSearchBox({ onPick, placeholder = 'Type a medicine or
           {rows.map((row, i) => (
             <li
               key={row.key}
+              id={`med-option-${i}`}
               role="option"
               aria-selected={i === active}
               onMouseDown={e => { e.preventDefault(); pick(row) }}

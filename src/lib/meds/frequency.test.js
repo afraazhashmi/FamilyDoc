@@ -71,6 +71,12 @@ describe('parseFrequency', () => {
     expect(parseFrequency('  BD ').code).toBe('BD')
   })
 
+  it('does not accept an absurd positional count as a real dose pattern', () => {
+    for (const input of ['99-0-0', '0-0-50', '11-0-1']) expect(parseFrequency(input).parsed).toBe(false)
+    expect(parseFrequency('2-0-2').unitsPerDay).toBe(4)
+    expect(parseFrequency('10-0-0').parsed).toBe(true)
+  })
+
   it('keeps perDay equal to slot count for every parsed non-PRN input', () => {
     for (const input of ['OD','BD','TDS','QID','1-0-1','1-1-1','0-0-1','1-0-0-1','HS']) {
       const r = parseFrequency(input)

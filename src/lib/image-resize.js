@@ -11,7 +11,13 @@ export function fitWithin(width, height, maxEdge) {
  * 4.5 MB, so the photo is shrunk and re-encoded as JPEG before upload.
  */
 export async function resizeImage(file, maxEdge = 1600, quality = 0.85) {
-  const bitmap = await createImageBitmap(file)
+  let bitmap
+  try {
+    bitmap = await createImageBitmap(file)
+  } catch {
+    // Typically an iPhone HEIC photo, which most browsers cannot decode.
+    throw new Error('This photo format cannot be read here. Please use a JPEG or PNG (on iPhone: Settings, Camera, Formats, Most Compatible).')
+  }
   const { width, height } = fitWithin(bitmap.width, bitmap.height, maxEdge)
   const canvas = document.createElement('canvas')
   canvas.width = width

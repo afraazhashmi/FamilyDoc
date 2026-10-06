@@ -20,5 +20,7 @@ export function extractionError(err, tag = '[groq]') {
       status: 503,
     }
   }
-  return { body: { error: `Document extraction failed: ${message}` }, status: 422 }
+  // The provider's wording is for the server log, not for a family member.
+  console.error(`${tag} extraction failed:`, message)
+  return { body: { error: 'We could not read that file. Please try a clearer photo, or another file.' }, status: 422 }
 }

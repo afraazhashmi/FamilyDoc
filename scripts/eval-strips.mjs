@@ -35,6 +35,7 @@ const truths = JSON.parse(fs.readFileSync(truthFile, 'utf8'))
 const MIME = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' }
 
 const scores = []
+const failures = []
 for (const truth of truths) {
   const file = path.join(photoDir, truth.file)
   const mime = MIME[path.extname(file).toLowerCase()]
@@ -52,8 +53,10 @@ for (const truth of truths) {
     })
     printed = parsePrinted(JSON.parse(completion.choices[0].message.content.trim()))
   } catch (err) {
-    console.error(`${truth.file}: read failed (${err.message}); counted as unreadable`)
-    printed = { brandName: null, strengthText: null, composition: [] }
+    // A rate limit or an outage says nothing about the strip, so it must not count as "unreadable".
+    console.error(`${truth.file}: read failed (${err.message}); left out of the rates`)
+    failures.push(truth.file)
+    continue
   }
 
   const dbMatch = printed.brandName
@@ -77,7 +80,7 @@ const s = summarise(scores)
 const pct = r => `${(r * 100).toFixed(1)}%`
 const report = `# Strip reading evaluation
 
-Run: ${new Date().toISOString().slice(0, 10)} · model: \`${VISION_MODEL}\` · photos: ${s.total}
+Run: ${new Date().toISOString().slice(0, 10)} · model: \`${VISION_MODEL}\` · photos scored: ${s.total}${failures.length ? ` · **${failures.length} not scored because the reader failed** (${failures.join(', ')}); re-run for those` : ''}
 
 | Measure | Count | Rate |
 |---|---|---|

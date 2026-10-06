@@ -51,11 +51,16 @@ function checkReminders(times, enabled) {
 
 function checkComposition(comp) {
   if (!Array.isArray(comp) || comp.length === 0 || comp.length > 10) return false
-  return comp.every(c =>
+  const ok = comp.every(c =>
     c && typeof c.salt_id === 'string' && c.salt_id &&
     (c.strength_mg === null || (typeof c.strength_mg === 'number' && c.strength_mg > 0 && c.strength_mg < 100000)) &&
-    typeof c.unit === 'string' && c.unit)
+    typeof c.unit === 'string' && c.unit && c.unit.length <= 20)
+  // A repeated salt would be summed twice in the daily-exposure maths.
+  return ok && new Set(comp.map(c => c.salt_id)).size === comp.length
 }
+
+/** Only the fields we know, so nothing else a client sent is stored. */
+const cleanComposition = comp => comp.map(c => ({ salt_id: c.salt_id, strength_mg: c.strength_mg, unit: c.unit }))
 
 const OUTCOMES = new Set(['verified', 'mismatch', 'printed_only', 'database_only'])
 const DIFF_KINDS = new Set(['extra', 'missing', 'strength'])
@@ -145,14 +150,14 @@ export function validateMedication(input, brand) {
       break
     case 'strip_printed':
       if (!checkComposition(input.custom_composition)) return { ok: false, error: 'A printed composition is required' }
-      composition = input.custom_composition
+      composition = cleanComposition(input.custom_composition)
       source = 'strip_printed'
       confidence = PRINTED_ONLY_CONFIDENCE
       break
     case 'user_confirmed':
       if (brand) brandId = brand.id
       else if (!checkComposition(input.custom_composition)) return { ok: false, error: 'A composition is required' }
-      if (!brand) composition = input.custom_composition
+      if (!brand) composition = cleanComposition(input.custom_composition)
       source = 'user_confirmed'
       // Choosing the database's version of a mismatch is only as trustworthy as that brand record;
       // a typed generic salt was picked by the user from our own salt list.
@@ -217,26 +222,34 @@ export function buildPatch(body) {
       !(Number.isInteger(patch.duration_days) && patch.duration_days >= 1 && patch.duration_days <= 3650)) {
     return { ok: false, error: 'Invalid duration' }
   }
-  if ('start_date' in patch && !blank(patch.start_date) && !ISO_DATE.test(patch.start_date)) {
+  // The start date is required, so it can be changed but not cleared.
+  if ('start_date' in patch && (blank(patch.start_date) || !ISO_DATE.test(patch.start_date))) {
     return { ok: false, error: 'Invalid start date' }
   }
   if ('reminder_times' in patch || 'reminders_enabled' in patch) {
     const r = checkReminders(patch.reminder_times, patch.reminders_enabled)
     if (!r.ok) return r
+    // Clearing every time also switches reminders off, so none is left on with nothing to fire.
+    if (Array.isArray(patch.reminder_times) && patch.reminder_times.length === 0 && patch.reminders_enabled === undefined) {
+      patch.reminders_enabled = false
+    }
   }
 
   if (action === 'confirm') patch.status = 'active'
   if (Object.keys(patch).length === 0) return { ok: false, error: 'Nothing to change' }
-  return { ok: true, patch }
+  // Confirming must only ever promote a pending suggestion, never revive a stopped medicine.
+  return action === 'confirm' ? { ok: true, patch, requireStatus: 'pending' } : { ok: true, patch }
 }
 
-const MAX_BATCH = 20
+export const MAX_BATCH = 20
 
 /**
  * Validates a whole batch against what the database says about the referenced
  * brands and salts. All or nothing: the first bad row rejects the batch.
+ * `today` ('YYYY-MM-DD', India) dates any row that arrived without a start date; the database
+ * default would use the UTC date, a day behind India for the first 5.5 hours of each day.
  */
-export function prepareBatch(body, { brandsById, knownSaltIds }) {
+export function prepareBatch(body, { brandsById, knownSaltIds }, today) {
   const items = body?.medications
   if (!Array.isArray(items) || items.length === 0) return { ok: false, error: 'No medicines to save', index: null }
   if (items.length > MAX_BATCH) return { ok: false, error: `At most ${MAX_BATCH} medicines at a time`, index: null }
@@ -255,6 +268,7 @@ export function prepareBatch(body, { brandsById, knownSaltIds }) {
     for (const c of checked.row.custom_composition ?? []) {
       if (!knownSaltIds.has(c.salt_id)) return { ok: false, error: 'Unknown salt', index }
     }
+    if (!checked.row.start_date && today) checked.row.start_date = today
 
     const key = openRowKey(checked.row)
     if (seen.has(key)) return { ok: false, error: 'The same medicine appears twice in this batch', index }

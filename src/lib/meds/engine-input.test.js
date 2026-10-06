@@ -17,6 +17,11 @@ describe('isActive', () => {
     expect(isActive(row({ end_date: '2026-10-07' }), '2026-10-07')).toBe(true)
     expect(isActive(row({ end_date: '2026-10-06' }), '2026-10-07')).toBe(false)
   })
+  it('does not count a course that has not started yet', () => {
+    expect(isActive(row({ start_date: '2026-10-08' }), '2026-10-07')).toBe(false)
+    expect(isActive(row({ start_date: '2026-10-07' }), '2026-10-07')).toBe(true)
+    expect(isActive(row({ start_date: '2026-09-01' }), '2026-10-07')).toBe(true)
+  })
   it('never counts pending, stopped or completed rows', () => {
     for (const status of ['pending', 'stopped', 'completed']) {
       expect(isActive(row({ status }), '2026-10-07')).toBe(false)

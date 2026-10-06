@@ -45,7 +45,7 @@ export async function POST(request, { params }) {
 
   try {
     const lookups = await loadBatchLookups(auth.client, body?.medications)
-    const prepared = prepareBatch(body, lookups)
+    const prepared = prepareBatch(body, lookups, todayInIndia())
     if (!prepared.ok) return NextResponse.json({ error: prepared.error, index: prepared.index }, { status: 400 })
 
     const open = await auth.client

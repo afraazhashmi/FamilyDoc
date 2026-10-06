@@ -8,6 +8,8 @@ import { parseFrequency } from './frequency'
 /** An active row whose course has not ended. `today` is 'YYYY-MM-DD'. */
 export function isActive(row, today) {
   if (row.status !== 'active') return false
+  // A course that has not started yet is not being taken, so it is not part of today's checks.
+  if (row.start_date && row.start_date > today) return false
   return !row.end_date || row.end_date >= today
 }
 

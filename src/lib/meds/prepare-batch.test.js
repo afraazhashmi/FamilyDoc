@@ -24,6 +24,11 @@ describe('prepareBatch', () => {
     expect(r.rows.every(x => x.start_date === '2026-10-07' && x.prescribed_by === 'Dr Rao')).toBe(true)
   })
 
+  it('dates a row today in India when no start date was given, and keeps a given one', () => {
+    const r = prepareBatch({ medications: [item(), item({ raw_name: 'Combiflam', brand_id: B2, start_date: '2026-10-01' })] }, lookups, '2026-10-07')
+    expect(r.rows.map(x => x.start_date)).toEqual(['2026-10-07', '2026-10-01'])
+  })
+
   it('is all-or-nothing: one bad row rejects the batch and names its index', () => {
     const r = prepareBatch({ medications: [item(), item({ raw_name: 'Combiflam', brand_id: B2, frequency_code: 'whenever' })] }, lookups)
     expect(r).toEqual({ ok: false, error: 'Unrecognised frequency', index: 1 })

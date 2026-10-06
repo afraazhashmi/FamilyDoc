@@ -30,7 +30,9 @@ function Row({ med, schedule, busy, onStop, onReminders, children }) {
               med.end_date && `until ${med.end_date}`].filter(Boolean).join(' · ') || 'No dose or frequency entered'}
           </p>
         </div>
-        <button type="button" className={BTN_GHOST} disabled={busy} onClick={() => onStop(med.id)}>Stop</button>
+        <button type="button" className={BTN_GHOST} disabled={busy} onClick={() => onStop(med.id)}>
+          {med.status === 'pending' ? 'Dismiss' : 'Mark as stopped'}
+        </button>
       </div>
 
       {children}
@@ -126,7 +128,7 @@ export default function MedList({ meds, schedule, busyId, onConfirm, onConfirmAl
 
       {finished.length > 0 && (
         <details className="text-sm text-slate-500 dark:text-slate-400">
-          <summary className="cursor-pointer">Stopped or finished ({finished.length})</summary>
+          <summary className="cursor-pointer">Stopped, finished or not started yet ({finished.length})</summary>
           <ul className="mt-2 list-disc pl-5">{finished.map(m => <li key={m.id}>{m.raw_name}</li>)}</ul>
         </details>
       )}

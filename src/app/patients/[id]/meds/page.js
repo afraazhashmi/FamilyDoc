@@ -74,7 +74,14 @@ export default function PatientMedsPage() {
   // Preview the checks for the tray, debounced, ignoring stale answers.
   const previewSeq = useRef(0)
   useEffect(() => {
-    if (tray.length === 0) { setPreview(null); setPreviewError(''); return }
+    if (tray.length === 0) {
+      // Also retire any request still in flight, so a late answer cannot repaint an empty tray.
+      previewSeq.current++
+      setPreview(null)
+      setPreviewError('')
+      setPreviewLoading(false)
+      return
+    }
     const id = ++previewSeq.current
     setPreviewLoading(true)
     const timer = setTimeout(async () => {
@@ -92,7 +99,8 @@ export default function PatientMedsPage() {
       }
     }, 400)
     return () => clearTimeout(timer)
-  }, [tray, defaults, patientId])
+    // `meds` is a dependency so the preview re-runs when the saved list changes (a save, a stop).
+  }, [tray, defaults, patientId, meds])
 
   // Warn before leaving with unsaved medicines.
   useEffect(() => {
@@ -101,6 +109,11 @@ export default function PatientMedsPage() {
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [tray.length])
+
+  // Release the strip photo's object URL if the page goes away with a card still open.
+  const photoUrlRef = useRef(null)
+  useEffect(() => { photoUrlRef.current = card?.photoUrl ?? null }, [card])
+  useEffect(() => () => { if (photoUrlRef.current) URL.revokeObjectURL(photoUrlRef.current) }, [])
 
   function closeCard() {
     if (card?.photoUrl) URL.revokeObjectURL(card.photoUrl)
@@ -258,7 +271,7 @@ export default function PatientMedsPage() {
 
       <MedTray
         tray={tray} defaults={defaults} onDefaults={setDefaults}
-        onRemove={id => setTray(t => t.filter(d => d.localId !== id))}
+        onRemove={id => { setFailedIndex(null); setTray(t => t.filter(d => d.localId !== id)) }}
         onSave={saveAll} saving={saving} failedIndex={failedIndex}
         preview={preview} previewLoading={previewLoading} previewError={previewError}
       />

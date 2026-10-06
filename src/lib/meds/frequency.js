@@ -60,6 +60,8 @@ export function parseFrequency(raw) {
   const positional = key.replace(/\s+/g, '')
   if (/^\d+(-\d+)+$/.test(positional)) {
     const parts = positional.split('-').map(Number)
+    // '99-0-0' is a typo or a misread, not a dose pattern; it would feed 99 units a day into exposure maths.
+    if (parts.some(n => n > 10)) return unparsed(code)
     const layout = POSITIONAL_SLOTS[parts.length]
     if (!layout) return unparsed(code)
 

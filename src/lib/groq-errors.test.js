@@ -13,9 +13,13 @@ describe('extractionError', () => {
     expect(r.status).toBe(503)
     expect(r.body.error).toMatch(/temporarily unavailable/i)
   })
-  it('falls back to a 422 carrying the message', () => {
-    const r = extractionError(new Error('weird'))
+  it('falls back to a 422 with a plain message, keeping the provider\'s wording in the server log only', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const r = extractionError(new Error('weird provider detail'), '[scan]')
     expect(r.status).toBe(422)
-    expect(r.body.error).toContain('weird')
+    expect(r.body.error).not.toContain('weird')
+    expect(r.body.error).not.toMatch(/document reader/i)
+    expect(log).toHaveBeenCalled()
+    expect(String(log.mock.calls[0].join(' '))).toContain('weird provider detail')
   })
 })

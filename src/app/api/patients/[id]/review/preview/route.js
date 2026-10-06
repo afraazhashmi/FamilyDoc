@@ -23,10 +23,10 @@ export async function POST(request, { params }) {
   }
 
   try {
-    const prepared = prepareBatch(body, await loadBatchLookups(auth.client, body?.medications))
+    const today = todayInIndia()
+    const prepared = prepareBatch(body, await loadBatchLookups(auth.client, body?.medications), today)
     if (!prepared.ok) return NextResponse.json({ error: prepared.error, index: prepared.index }, { status: 400 })
 
-    const today = todayInIndia()
     const tray = prepared.rows.map((r, i) => {
       const start = r.start_date ?? today
       return { ...r, id: `tray-${i}`, start_date: start, end_date: computeEndDate(start, r.duration_days) }

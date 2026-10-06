@@ -18,6 +18,14 @@ describe('scoreStrip', () => {
     const empty = scoreStrip(truth, printed(null, []), { outcome: 'unreadable' })
     expect(empty).toMatchObject({ readable: false, brandRead: false, compositionRead: false })
   })
+  it('does not count an unreadable printed strength as a correct composition', () => {
+    const s = scoreStrip(truth, printed('Dolo 650', [{ salt: 'Paracetamol', strength: null, unit: null }]), { outcome: 'database_only' })
+    expect(s.compositionRead).toBe(false)
+  })
+  it('still scores a salt-only truth (no strength printed on the strip) as read', () => {
+    const t = { file: 'p.jpg', brand: 'Pyridium', salts: [{ name: 'phenazopyridine', mg: null }] }
+    expect(scoreStrip(t, printed('Pyridium', [{ salt: 'Phenazopyridine Hydrochloride', strength: null, unit: null }]), { outcome: 'database_only' }).compositionRead).toBe(true)
+  })
   it('accepts a unit-converted match', () => {
     const t = { file: 'x.jpg', brand: 'X', salts: [{ name: 'paracetamol', mg: 650 }] }
     expect(scoreStrip(t, printed('X', [{ salt: 'Paracetamol', strength: 0.65, unit: 'g' }]), { outcome: 'verified' }).compositionRead).toBe(true)

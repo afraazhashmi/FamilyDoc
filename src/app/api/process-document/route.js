@@ -8,6 +8,7 @@ import { extractionError as groqExtractionError } from '@/lib/groq-errors'
 import { makeDbDeps } from '@/lib/meds/db-deps'
 import { suggestPending } from '@/lib/meds/suggest'
 import { ownsPatient } from '@/lib/api-auth'
+import { todayInIndia } from '@/lib/dates'
 
 // ── Constants ────────────────────────────────────────────────────────────────
 
@@ -360,7 +361,8 @@ export async function POST(request) {
       ownsPatient: await ownsPatient(callerClient, patientId),
       userId, patientId, documentId,
       medications: extractedDoc.extracted_data?.medications,
-      docDate: safeDate,
+      // A prescription with no readable date is dated today in India, not by the database's UTC default.
+      docDate: safeDate ?? todayInIndia(),
     })
   }
 

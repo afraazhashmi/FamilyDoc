@@ -16,7 +16,13 @@ export function scoreStrip(truth, printed, verification) {
     .map(c => ({ name: printedSaltName(c.salt), strengthMg: toMg(c.strength, c.unit) }))
     .filter(s => s.name)
   const truthSalts = truth.salts.map(s => ({ name: printedSaltName(s.name), strengthMg: s.mg ?? null }))
-  const compositionRead = printedSalts.length > 0 && compareSalts(printedSalts, truthSalts).length === 0
+  // A salt whose strength is printed on the strip is only "read" if its strength was read too;
+  // compareSalts alone treats an unreadable (null) strength as agreement.
+  const strengthsRead = truthSalts.every(
+    t => t.strengthMg == null || printedSalts.some(p => p.name === t.name && p.strengthMg != null)
+  )
+  const compositionRead =
+    printedSalts.length > 0 && strengthsRead && compareSalts(printedSalts, truthSalts).length === 0
 
   return {
     file: truth.file,

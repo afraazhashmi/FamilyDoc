@@ -171,10 +171,37 @@ describe('verification record', () => {
   })
 })
 
+describe('composition hygiene', () => {
+  const comp = c => validateMedication({ raw_name: 'x', resolution: 'strip_printed', entry_source: 'strip', custom_composition: c }, null)
+
+  it('rebuilds each entry from known fields only', () => {
+    const r = comp([{ salt_id: 's1', strength_mg: 5, unit: 'mg', evil: 'x', nested: { a: 1 } }])
+    expect(r.ok).toBe(true)
+    expect(r.row.custom_composition).toEqual([{ salt_id: 's1', strength_mg: 5, unit: 'mg' }])
+  })
+
+  it('rejects a repeated salt (it would double the exposure) and an oversized unit', () => {
+    expect(comp([{ salt_id: 's1', strength_mg: 5, unit: 'mg' }, { salt_id: 's1', strength_mg: 5, unit: 'mg' }]).ok).toBe(false)
+    expect(comp([{ salt_id: 's1', strength_mg: 5, unit: 'x'.repeat(30) }]).ok).toBe(false)
+  })
+})
+
 describe('buildPatch', () => {
-  it('confirm sets active and applies edits', () => {
+  it('confirm sets active, applies edits, and only applies to a pending row', () => {
     const r = buildPatch({ action: 'confirm', frequency_code: 'TDS', duration_days: 5 })
-    expect(r).toEqual({ ok: true, patch: { status: 'active', frequency_code: 'TDS', frequency_per_day: 3, duration_days: 5 } })
+    expect(r).toEqual({
+      ok: true, requireStatus: 'pending',
+      patch: { status: 'active', frequency_code: 'TDS', frequency_per_day: 3, duration_days: 5 },
+    })
+  })
+
+  it('refuses to clear the start date, which is required', () => {
+    expect(buildPatch({ action: 'edit', start_date: null }).ok).toBe(false)
+    expect(buildPatch({ action: 'edit', start_date: '' }).ok).toBe(false)
+  })
+
+  it('turns reminders off when the times are cleared, so none is left on with nothing to fire', () => {
+    expect(buildPatch({ action: 'edit', reminder_times: [] }).patch).toEqual({ reminder_times: [], reminders_enabled: false })
   })
   it('stop sets stopped and ignores other fields', () => {
     expect(buildPatch({ action: 'stop', dose_text: 'x' })).toEqual({ ok: true, patch: { status: 'stopped' } })

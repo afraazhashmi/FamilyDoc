@@ -1,6 +1,26 @@
 -- Medication entry (strip scan, typed entry, batch tray, reminders).
 -- Run in the Supabase SQL editor after 001 and 002. Safe to run twice.
 
+-- ── Pre-check (first, so a failure leaves the database untouched) ───────────
+-- The one-open-row index below cannot be created if two open rows for the same patient and
+-- product already exist, and by then the statements above it would already have run. Say so up
+-- front, naming an offender, before anything changes.
+
+do $$
+declare dup record;
+begin
+  for dup in
+    select patient_id, coalesce(brand_id::text, 'raw:' || lower(raw_name)) as product, count(*) as n
+    from patient_medications
+    where status in ('pending','active')
+    group by 1, 2 having count(*) > 1
+    limit 5
+  loop
+    raise exception 'Cannot add the one-open-row index: patient % has % open rows for %. Stop or delete the extras first.',
+      dup.patient_id, dup.n, dup.product;
+  end loop;
+end $$;
+
 -- ── Widen the vocabularies ──────────────────────────────────────────────────
 
 alter table patient_medications drop constraint if exists patient_medications_status_check;
