@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
 
@@ -83,6 +84,14 @@ export default function PatientCard({ patient, index, onSelect, isSelected, onDe
           <p className="text-sm text-slate-400 dark:text-slate-600 truncate italic">No relation set</p>
         )}
       </div>
+
+      <Link
+        href={`/patients/${patient.id}/meds`}
+        onClick={(e) => e.stopPropagation()}
+        className="shrink-0 text-xs font-medium text-sky-600 dark:text-sky-400 bg-sky-50 dark:bg-sky-900/20 hover:bg-sky-100 dark:hover:bg-sky-900/30 px-2.5 py-1 rounded-lg transition-colors duration-150"
+      >
+        Medicines
+      </Link>
 
       {/* Right indicator */}
       {isConfirming ? (
