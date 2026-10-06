@@ -1,10 +1,9 @@
 'use client'
 
 import { useState } from 'react'
-import { Badge, CARD, BTN_PRIMARY, BTN_GHOST, INPUT } from '@/components/med-ui'
-import { badgeForRow, describeFrequency, describeSalts, reminderTimesFor } from '@/lib/meds/drafts'
-
-const FREQ_CODES = ['OD', 'BD', 'TDS', 'QID', 'HS', 'SOS', '1-0-1', '1-1-1']
+import { Badge, CARD, BTN_PRIMARY, BTN_GHOST } from '@/components/med-ui'
+import FrequencyPicker from '@/components/frequency-picker'
+import { badgeForRow, describeSalts, frequencyLabel, reminderTimesFor } from '@/lib/meds/drafts'
 
 function Row({ med, schedule, busy, onStop, onReminders, children }) {
   const suggested = reminderTimesFor(med.id, schedule)
@@ -27,7 +26,7 @@ function Row({ med, schedule, busy, onStop, onReminders, children }) {
             </p>
           )}
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            {[med.dose_text, med.frequency_code && `${med.frequency_code} (${describeFrequency(med.frequency_code).text})`,
+            {[med.dose_text, frequencyLabel(med.frequency_code),
               med.end_date && `until ${med.end_date}`].filter(Boolean).join(' · ') || 'No dose or frequency entered'}
           </p>
         </div>
@@ -71,14 +70,14 @@ function Row({ med, schedule, busy, onStop, onReminders, children }) {
 
 function PendingExtras({ med, busy, onConfirm }) {
   const [freq, setFreq] = useState(med.frequency_code ?? '')
-  const ok = describeFrequency(freq).ok
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <input className={`${INPUT} max-w-[10rem]`} list="pending-freq" value={freq} onChange={e => setFreq(e.target.value)} placeholder="How often" aria-label={`How often for ${med.raw_name}`} />
-      <datalist id="pending-freq">{FREQ_CODES.map(c => <option key={c} value={c} />)}</datalist>
+    <div className="flex flex-wrap items-end gap-3">
+      <div className="min-w-[14rem] text-xs font-medium text-slate-500 dark:text-slate-400">
+        <FrequencyPicker value={freq} onChange={setFreq} label={`How often for ${med.raw_name}`} />
+      </div>
       <button
-        type="button" className={BTN_PRIMARY} disabled={busy || !ok}
-        onClick={() => onConfirm(med.id, freq.trim() && freq.trim() !== med.frequency_code ? { frequency_code: freq.trim() } : {})}
+        type="button" className={BTN_PRIMARY} disabled={busy}
+        onClick={() => onConfirm(med.id, freq && freq !== med.frequency_code ? { frequency_code: freq } : {})}
       >
         I&apos;m taking this
       </button>

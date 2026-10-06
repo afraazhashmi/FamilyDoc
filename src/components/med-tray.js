@@ -2,6 +2,7 @@
 
 import { Badge, CARD, BTN_PRIMARY, BTN_GHOST, INPUT } from '@/components/med-ui'
 import FindingsPanel from '@/components/findings-panel'
+import { frequencyLabel } from '@/lib/meds/drafts'
 
 /** The batch tray: medicines confirmed but not yet saved, with shared treatment details. */
 export default function MedTray({ tray, defaults, onDefaults, onRemove, onSave, saving, preview, previewLoading, previewError, failedIndex }) {
@@ -24,7 +25,7 @@ export default function MedTray({ tray, defaults, onDefaults, onRemove, onSave, 
               <p className="text-sm font-medium text-slate-900 dark:text-slate-50 truncate">{d.rawName}</p>
               <Badge kind={d.badge} />
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {[d.doseText, d.frequencyCode, d.foodRelation && `${d.foodRelation} food`].filter(Boolean).join(' · ') || 'No dose or frequency entered'}
+                {[d.doseText, frequencyLabel(d.frequencyCode), d.foodRelation && `${d.foodRelation} food`].filter(Boolean).join(' · ') || 'No dose or frequency entered'}
               </p>
             </div>
             <button type="button" className={BTN_GHOST} onClick={() => onRemove(d.localId)} aria-label={`Remove ${d.rawName}`}>Remove</button>

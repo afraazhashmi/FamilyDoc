@@ -1,4 +1,4 @@
-import { parseFrequency } from './frequency'
+import { parseFrequency, SLOT_NAMES } from './frequency'
 
 /**
  * Client-side medicine drafts: what a confirmation card shows and what the
@@ -135,6 +135,67 @@ export function describeFrequency(code) {
   if (f.asNeeded) return { ok: true, text: 'as needed' }
   if (f.atBedtime) return { ok: true, text: 'at bedtime' }
   return { ok: true, text: f.slots.join(' + ') }
+}
+
+// Prescribers write Latin abbreviations (OD, BD, TDS…); families do not read them. The app stores the
+// code (the engine understands it) but only ever shows these words.
+export const FREQUENCY_OPTIONS = [
+  { value: '', label: 'Choose how often…' },
+  { value: 'OD', label: 'Once a day (morning)' },
+  { value: 'BD', label: 'Twice a day (morning and night)' },
+  { value: 'TDS', label: '3 times a day (morning, afternoon, night)' },
+  { value: 'QID', label: '4 times a day' },
+  { value: 'HS', label: 'Once at bedtime' },
+  { value: 'SOS', label: 'Only when needed' },
+  { value: 'custom', label: 'Choose the times of day myself…' },
+]
+
+const CODE_WORDS = {
+  od: 'Once a day', qd: 'Once a day',
+  bd: 'Twice a day', bid: 'Twice a day',
+  tds: '3 times a day', tid: '3 times a day',
+  qid: '4 times a day', qds: '4 times a day',
+  hs: 'At bedtime',
+  sos: 'Only when needed', prn: 'Only when needed',
+}
+
+const sentenceCase = s => s.charAt(0).toUpperCase() + s.slice(1)
+
+function listWords(items) {
+  if (items.length <= 1) return items.join('')
+  return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`
+}
+
+/** A stored frequency code in words: 'BD' → 'Twice a day', '1-0-0-1' → 'Morning and night'. */
+export function frequencyLabel(code) {
+  const c = clean(code)
+  if (!c) return ''
+  const named = CODE_WORDS[c.toLowerCase()]
+  if (named) return named
+  const f = parseFrequency(c)
+  if (f.parsed && f.slots.length > 0) return sentenceCase(listWords(f.slots))
+  return c
+}
+
+/** 'Morning' + 'night' ticked → the positional code the engine reads ('1-0-0-1'); nothing ticked → ''. */
+export function slotsToCode(slots) {
+  const chosen = new Set(slots ?? [])
+  if (!SLOT_NAMES.some(s => chosen.has(s))) return ''
+  return SLOT_NAMES.map(s => (chosen.has(s) ? 1 : 0)).join('-')
+}
+
+/** Which dropdown choice a stored code corresponds to; anything else is the "times of day" choice. */
+export function optionForCode(code) {
+  const c = clean(code).toUpperCase()
+  if (!c) return ''
+  return ['OD', 'BD', 'TDS', 'QID', 'HS', 'SOS'].includes(c) ? c : 'custom'
+}
+
+/** The times of day a positional code stands for ('1-0-1' → morning, night); named codes give none. */
+export function slotsFromCode(code) {
+  const c = clean(code)
+  if (!/^\d+(-\d+)+$/.test(c.replace(/\s+/g, ''))) return []
+  return parseFrequency(c).slots
 }
 
 export function describeDifference(d) {

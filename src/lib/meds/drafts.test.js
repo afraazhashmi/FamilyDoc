@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   draftFromBrand, draftFromSalt, addSaltToDraft, draftUnresolved, draftFromScan, draftToPayload,
   describeFrequency, describeDifference, cleanDefaults, badgeForRow, reminderTimesFor, describeSalts,
+  FREQUENCY_OPTIONS, frequencyLabel, slotsToCode, optionForCode, slotsFromCode,
 } from './drafts'
 
 const doloBrand = { id: 'b1', name: 'Dolo 650', salts: [{ saltId: 's-para', name: 'paracetamol', strengthMg: 650 }] }
@@ -140,6 +141,53 @@ describe('cleanDefaults', () => {
       .toEqual({ start_date: '2026-10-07', duration_days: 5, prescribed_by: 'Dr Rao' })
     expect(cleanDefaults({ start_date: '', duration_days: '', prescribed_by: '' })).toEqual({})
     expect(cleanDefaults({ duration_days: 'abc' })).toEqual({})
+  })
+})
+
+describe('plain-language frequency', () => {
+  it('offers choices a family member understands, with no medical abbreviations', () => {
+    const labels = FREQUENCY_OPTIONS.map(o => o.label).join(' | ')
+    expect(labels).not.toMatch(/\b(OD|BD|TDS|QID|HS|SOS|PRN)\b/i)
+    expect(FREQUENCY_OPTIONS.map(o => o.value)).toEqual(['', 'OD', 'BD', 'TDS', 'QID', 'HS', 'SOS', 'custom'])
+    expect(FREQUENCY_OPTIONS.find(o => o.value === 'BD').label).toBe('Twice a day (morning and night)')
+  })
+
+  it('turns any stored code into words, never an abbreviation', () => {
+    expect(frequencyLabel('OD')).toBe('Once a day')
+    expect(frequencyLabel('bd')).toBe('Twice a day')
+    expect(frequencyLabel('TDS')).toBe('3 times a day')
+    expect(frequencyLabel('QID')).toBe('4 times a day')
+    expect(frequencyLabel('HS')).toBe('At bedtime')
+    expect(frequencyLabel('SOS')).toBe('Only when needed')
+    expect(frequencyLabel('1-0-1')).toBe('Morning and night')
+    expect(frequencyLabel('1-1-1-1')).toBe('Morning, afternoon, evening and night')
+    expect(frequencyLabel('0-0-1')).toBe('Night')
+    expect(frequencyLabel('')).toBe('')
+    expect(frequencyLabel(null)).toBe('')
+    expect(frequencyLabel('whenever')).toBe('whenever')
+  })
+
+  it('builds a code from ticked times of day and reads it back', () => {
+    expect(slotsToCode(['morning', 'night'])).toBe('1-0-0-1')
+    expect(slotsToCode(['night', 'morning'])).toBe('1-0-0-1')
+    expect(slotsToCode(['afternoon'])).toBe('0-1-0-0')
+    expect(slotsToCode([])).toBe('')
+    expect(frequencyLabel(slotsToCode(['morning', 'evening']))).toBe('Morning and evening')
+  })
+
+  it('picks the matching choice for a stored code, or "choose the times" for anything else', () => {
+    expect(optionForCode('')).toBe('')
+    expect(optionForCode('BD')).toBe('BD')
+    expect(optionForCode('tds')).toBe('TDS')
+    expect(optionForCode('1-0-1')).toBe('custom')
+    expect(optionForCode('1-0-0-1')).toBe('custom')
+  })
+
+  it('recovers the ticked times from a stored code', () => {
+    expect(slotsFromCode('1-0-0-1')).toEqual(['morning', 'night'])
+    expect(slotsFromCode('1-0-1')).toEqual(['morning', 'night'])
+    expect(slotsFromCode('BD')).toEqual([])
+    expect(slotsFromCode('')).toEqual([])
   })
 })
 

@@ -3,9 +3,8 @@
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Badge, CARD, BTN_PRIMARY, BTN_GHOST, INPUT } from '@/components/med-ui'
-import { draftFromScan, describeFrequency, describeDifference } from '@/lib/meds/drafts'
-
-const FREQ_CODES = ['OD', 'BD', 'TDS', 'QID', 'HS', 'SOS', '1-0-0', '1-0-1', '1-1-1', '0-0-1']
+import FrequencyPicker from '@/components/frequency-picker'
+import { draftFromScan, describeDifference } from '@/lib/meds/drafts'
 
 /**
  * Confirmation card for one medicine. Pass either a ready `draft` (typed entry)
@@ -26,7 +25,6 @@ export default function ConfirmCard({ draft, scan, localId, photoUrl, onAdd, onC
   )
   if (!current) return null
 
-  const freq = describeFrequency(frequencyCode)
   const printedUsable = mismatch && scan.verification.usableSalts.length > 0 && scan.verification.excludedSalts.length === 0
 
   return (
@@ -73,17 +71,10 @@ export default function ConfirmCard({ draft, scan, localId, photoUrl, onAdd, onC
           Dose
           <input className={INPUT} value={doseText} onChange={e => setDoseText(e.target.value)} placeholder="1 tablet" maxLength={100} />
         </label>
-        <label className="text-xs font-medium text-slate-500 dark:text-slate-400 space-y-1">
-          How often
-          <input
-            className={INPUT} list="freq-codes" value={frequencyCode} onChange={e => setFrequencyCode(e.target.value)}
-            placeholder="BD, 1-0-1…" aria-invalid={!freq.ok}
-          />
-          <datalist id="freq-codes">{FREQ_CODES.map(c => <option key={c} value={c} />)}</datalist>
-          <span className={freq.ok ? 'text-slate-400' : 'text-red-500'}>
-            {freq.ok ? freq.text : 'Not recognised. Try BD, TDS or 1-0-1.'}
-          </span>
-        </label>
+        <FrequencyPicker
+          value={frequencyCode} onChange={setFrequencyCode}
+          labelClass="text-xs font-medium text-slate-500 dark:text-slate-400"
+        />
         <label className="text-xs font-medium text-slate-500 dark:text-slate-400 space-y-1">
           With food
           <select className={INPUT} value={foodRelation} onChange={e => setFoodRelation(e.target.value)}>
@@ -102,7 +93,7 @@ export default function ConfirmCard({ draft, scan, localId, photoUrl, onAdd, onC
         <div className="flex gap-2">
           <button type="button" className={BTN_GHOST} onClick={onCancel}>Cancel</button>
           <button
-            type="button" className={BTN_PRIMARY} disabled={!freq.ok || (mismatch && !choice)}
+            type="button" className={BTN_PRIMARY} disabled={mismatch && !choice}
             onClick={() => onAdd({ ...current, doseText, frequencyCode, foodRelation })}
           >
             Add to tray
