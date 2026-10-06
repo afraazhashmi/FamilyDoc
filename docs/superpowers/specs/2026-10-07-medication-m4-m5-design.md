@@ -34,7 +34,8 @@ Prescription extraction stays, demoted to suggestions the user confirms.
 
 ## 2. Scope
 
-**In:** strip scan, typed entry with suggestions, prescription suggestions, confirmation card,
+**In:** strip scan, typed entry with suggestions, prescription suggestions, confirmation card, batch
+tray with preview checks,
 medication list, findings panel, today's schedule, per-medicine reminder times (stored and shown),
 migration `005`, API routes, `/patients/[id]/meds` page.
 
@@ -97,7 +98,27 @@ brands (92,970) and salts (1,350).
 - Text the user types but does not pick can be saved only as `unresolved`: visibly marked and
   excluded from checks.
 
-### 4.3 Prescription suggestions
+### 4.3 Batch tray (several medicines per treatment)
+
+A doctor usually prescribes 2–3 medicines at once, so adding is a batch, not a series of saves.
+
+- Confirming a card moves it into a **tray** ("3 medicines ready") instead of writing it. The add bar
+  stays open for the next one. The tray accepts any mix of strip scans and typed entries.
+- **Save all** writes the tray in one `POST` (an array body). The write is all-or-nothing: if one
+  row is rejected (bad frequency, duplicate open row), none are saved and the card that failed is
+  highlighted. A row can be removed from the tray before saving.
+- **Applies to all** (optional): start date, `duration_days` and prescribing doctor are entered once
+  and copied to each tray row. Each row can override them. This is a data-entry shortcut only;
+  there is no course entity, and checks still run across all active medicines (§2).
+- **Preview before saving.** While the tray has rows, the findings panel previews the checks for
+  *tray + the patient's existing active medicines* by calling the review-preview route (§8). Nothing
+  is stored. Preview findings are labelled "not yet saved".
+- The tray lives in client state. A page refresh clears it, so the UI warns before leaving with
+  unsaved rows.
+- Prescription suggestions (§4.4) are already batches: one prescription creates several `pending`
+  rows, and the review queue offers **Confirm all** as well as per-row confirm.
+
+### 4.4 Prescription suggestions
 
 `process-document` is extended. The `medications` items gain nullable `frequency`, `duration_days`,
 `food_relation`. After the document insert, each medicine is resolved DB-only through the existing
@@ -175,7 +196,8 @@ upload.
 | `GET /api/medicines/search?q=` | Autocomplete |
 | `POST /api/patients/[id]/medications/scan` | Read + verify a strip (no write) |
 | `GET /api/patients/[id]/medications` | List (all statuses, with salts) |
-| `POST /api/patients/[id]/medications` | Create from a confirmed card (any entry source) |
+| `POST /api/patients/[id]/medications` | Create one or many (array body, all-or-nothing) from confirmed cards, any entry source |
+| `POST /api/patients/[id]/review/preview` | Findings and schedule for unsaved tray rows plus existing active medicines. Writes nothing |
 | `PATCH /api/medications/[id]` | Confirm a pending row, stop, edit dose/frequency, set reminder times |
 | `GET /api/patients/[id]/review` | Findings, schedule, not-counted list |
 
@@ -189,7 +211,9 @@ states: loading, empty, error, populated). The page is separate from `dashboard/
 
 - **Add bar:** search box with the suggestion dropdown (§4.2) and a "Scan strip" button.
 - **ConfirmCard:** photo (strip path), read brand and salts, verification badge, inputs for dose,
-  frequency, food relation, then "Save".
+  frequency, food relation, then "Add to tray".
+- **Tray:** the cards added so far, an "Applies to all" row (start date, duration, doctor), remove
+  per row, a "not yet saved" findings preview, and **Save all** (§4.3).
 - **Active medicines:** each with its verification badge, the reminder toggle and times, and stop.
 - **Review these:** pending prescription suggestions.
 - **Findings:** duplicates first, then major, moderate, minor; red / amber / emerald; each shows
@@ -220,6 +244,10 @@ Vitest, pure and mocked-dependency tests in the style of the engine:
 - `search` ranking helper and dropdown mapping.
 - `ingest` (prescription suggestions): resolves DB-only, never throws into the upload, `pending`.
 - Route handlers with mocked Supabase: auth failure, bad frequency, duplicate open row.
+- Batch create: array body saves all rows, or none when one is invalid (no partial write);
+  "applies to all" defaults are copied and overridden per row.
+- Preview route: tray rows are merged with existing active rows for the checks, nothing is written,
+  and a tray row duplicating an existing open row is reported rather than double counted.
 - A small set of real strip photos with ground truth for a measured match rate (supervisor result).
 - SQL functions and the unique index verified against the scratch Postgres recipe before the user
   applies `005` to the live project.
@@ -239,7 +267,7 @@ Vitest, pure and mocked-dependency tests in the style of the engine:
 1. Migration `005`, SQL functions, scratch-DB verification.
 2. Pure modules: `verifyStrip`, `engine-input`, search mapping (tests first).
 3. `api-auth`, `groq-errors`, DB deps, search and review routes.
-4. Scan route and medications routes (create, list, patch).
-5. UI: add bar, ConfirmCard, list, review panels, Today timeline.
+4. Scan route and medications routes (batch create, list, patch) and the review-preview route.
+5. UI: add bar, ConfirmCard, batch tray, list, review panels, Today timeline.
 6. `process-document` extension (prescription suggestions).
 7. Strip photo set and match-rate script.
