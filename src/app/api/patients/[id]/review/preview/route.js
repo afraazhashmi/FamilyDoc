@@ -33,7 +33,7 @@ export async function POST(request, { params }) {
     })
 
     const data = await loadMedData(auth.client, params.id, { extraRows: tray })
-    const { rows, duplicates } = mergeTray(data.rows, tray)
+    const { rows, duplicates } = mergeTray(data.rows, tray, today)
     return NextResponse.json({
       ...assembleReview({ ...data, rows }, today),
       duplicates: duplicates.map(d => d.raw_name),

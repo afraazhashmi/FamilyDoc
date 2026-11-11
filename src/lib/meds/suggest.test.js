@@ -6,10 +6,13 @@ const deps = { findExact: vi.fn().mockResolvedValue(dolo), findSimilar: vi.fn(),
 
 function fakeAdmin(open = []) {
   const inserted = []
+  const completed = []
   return {
     inserted,
+    completed,
     from: () => ({
       select: () => ({ eq: () => ({ in: async () => ({ data: open, error: null }) }) }),
+      update: () => ({ eq: () => ({ in: async (_col, ids) => { completed.push(...ids); return { error: null } } }) }),
       insert: async rows => { inserted.push(...rows); return { error: null } },
     }),
   }
@@ -36,6 +39,13 @@ describe('suggestPending', () => {
     const admin = fakeAdmin([{ brand_id: 'b-dolo', raw_name: 'Dolo 650', status: 'active' }])
     expect(await suggestPending(admin, args())).toBe(0)
     expect(admin.inserted).toEqual([])
+  })
+
+  it('still suggests a medicine whose earlier course has finished, and closes that course first', async () => {
+    const admin = fakeAdmin([{ id: 'old', brand_id: 'b-dolo', raw_name: 'Dolo 650', status: 'active', end_date: '2000-01-01' }])
+    expect(await suggestPending(admin, args())).toBe(1)
+    expect(admin.completed).toEqual(['old'])
+    expect(admin.inserted[0]).toMatchObject({ raw_name: 'Dolo 650', status: 'pending' })
   })
 
   it('never throws into the upload when the database fails', async () => {

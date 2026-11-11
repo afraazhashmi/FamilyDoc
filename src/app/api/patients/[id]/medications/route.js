@@ -3,6 +3,7 @@ import { authenticate, ownsPatient } from '@/lib/api-auth'
 import { loadMedData, loadBatchLookups } from '@/lib/meds/review-data'
 import { prepareBatch } from '@/lib/meds/medication-input'
 import { dropDuplicateOpenRows, saltsForRow } from '@/lib/meds/review'
+import { closeFinishedCourses } from '@/lib/meds/finished-courses'
 import { isActive } from '@/lib/meds/engine-input'
 import { todayInIndia } from '@/lib/dates'
 
@@ -44,20 +45,24 @@ export async function POST(request, { params }) {
   }
 
   try {
+    const today = todayInIndia()
     const lookups = await loadBatchLookups(auth.client, body?.medications)
-    const prepared = prepareBatch(body, lookups, todayInIndia())
+    const prepared = prepareBatch(body, lookups, today)
     if (!prepared.ok) return NextResponse.json({ error: prepared.error, index: prepared.index }, { status: 400 })
 
     const open = await auth.client
-      .from('patient_medications').select('brand_id,raw_name,status')
+      .from('patient_medications').select('id,brand_id,raw_name,status,end_date')
       .eq('patient_id', params.id).in('status', ['pending', 'active'])
     if (open.error) throw new Error(open.error.message)
 
-    const { duplicates } = dropDuplicateOpenRows(prepared.rows, open.data ?? [])
+    const { duplicates } = dropDuplicateOpenRows(prepared.rows, open.data ?? [], today)
     if (duplicates.length > 0) {
       const names = duplicates.map(d => d.raw_name)
       return NextResponse.json({ error: `Already in this patient's list: ${names.join(', ')}`, duplicates: names }, { status: 409 })
     }
+
+    // A finished course still holds the database's one-open-row slot for its product; close it first.
+    await closeFinishedCourses(auth.client, params.id, prepared.rows, open.data ?? [], today)
 
     const { data, error } = await auth.client
       .from('patient_medications')

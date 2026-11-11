@@ -1,7 +1,54 @@
 import { describe, it, expect } from 'vitest'
 import {
   dropDuplicateOpenRows, computeEndDate, indexSalts, saltsForRow, mergeTray, assembleReview,
+  finishedRowsToComplete,
 } from './review'
+
+// A 5-day course nobody marked as stopped keeps status 'active' forever; only its end date passes.
+describe('finished courses do not block re-adding the same medicine', () => {
+  const today = '2026-11-11'
+  const finished = { id: 'old', brand_id: 'b1', raw_name: 'Dolo 650', status: 'active', start_date: '2026-10-06', end_date: '2026-10-11' }
+  const running = { id: 'run', brand_id: 'b2', raw_name: 'Combiflam', status: 'active', start_date: '2026-11-09', end_date: '2026-11-14' }
+  const endsToday = { id: 'last', brand_id: 'b3', raw_name: 'Pan 40', status: 'active', start_date: '2026-11-07', end_date: '2026-11-11' }
+  const notStarted = { id: 'soon', brand_id: 'b4', raw_name: 'Zyrtec', status: 'active', start_date: '2026-11-20', end_date: '2026-11-25' }
+  const noEnd = { id: 'long', brand_id: 'b5', raw_name: 'Telma', status: 'active', start_date: '2026-01-01', end_date: null }
+  const existing = [finished, running, endsToday, notStarted, noEnd]
+  const again = names => names.map(n => ({ brand_id: n, raw_name: n }))
+
+  it('lets a course whose end date has passed be added again', () => {
+    const { keep, duplicates } = dropDuplicateOpenRows(again(['b1']), existing, today)
+    expect(keep.map(r => r.brand_id)).toEqual(['b1'])
+    expect(duplicates).toEqual([])
+  })
+
+  it('still blocks a course that is running, ends today, has not started, or has no end date', () => {
+    const { keep, duplicates } = dropDuplicateOpenRows(again(['b2', 'b3', 'b4', 'b5']), existing, today)
+    expect(keep).toEqual([])
+    expect(duplicates.map(r => r.brand_id)).toEqual(['b2', 'b3', 'b4', 'b5'])
+  })
+
+  it('keeps the old status-only behaviour when no date is given', () => {
+    const { duplicates } = dropDuplicateOpenRows(again(['b1']), existing)
+    expect(duplicates.map(r => r.brand_id)).toEqual(['b1'])
+  })
+
+  it('applies to the review preview (mergeTray) too', () => {
+    const { rows, duplicates } = mergeTray(existing, [{ id: 'tray-0', brand_id: 'b1', raw_name: 'Dolo 650', status: 'active' }], today)
+    expect(duplicates).toEqual([])
+    expect(rows.map(r => r.id)).toContain('tray-0')
+  })
+
+  it('names the finished rows that must be marked completed before the new course is saved', () => {
+    expect(finishedRowsToComplete(again(['b1', 'b2']), existing, today)).toEqual(['old'])
+    expect(finishedRowsToComplete(again(['b9']), existing, today)).toEqual([])
+    expect(finishedRowsToComplete(again(['b1']), [{ ...finished, status: 'stopped' }], today)).toEqual([])
+  })
+
+  it('matches an unresolved medicine by lower-cased name', () => {
+    const old = { id: 'u', brand_id: null, raw_name: 'Mystery Pill', status: 'active', end_date: '2026-10-01' }
+    expect(finishedRowsToComplete([{ brand_id: null, raw_name: 'MYSTERY PILL' }], [old], today)).toEqual(['u'])
+  })
+})
 
 describe('dropDuplicateOpenRows', () => {
   const existing = [

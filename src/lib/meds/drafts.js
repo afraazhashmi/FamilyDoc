@@ -177,6 +177,20 @@ export function frequencyLabel(code) {
   return c
 }
 
+// Dosing text read from a prescription is free text ("1 tab BID"). OD is deliberately left alone:
+// on an eye drop it means "right eye", so turning it into "once a day" could be wrong.
+const DOSING_ABBREVIATIONS = /\b(qd|bd|bid|tds|tid|qid|qds|hs|sos|prn)\b/gi
+
+/** Free-text dosage with dosing abbreviations in words: '100mg - 1 tab BID' → '100mg - 1 tab twice a day'. */
+export function plainDosage(text) {
+  const s = clean(text)
+  if (!s) return ''
+  return s.replace(DOSING_ABBREVIATIONS, (code, _group, offset) => {
+    const words = CODE_WORDS[code.toLowerCase()]
+    return offset === 0 ? words : words.charAt(0).toLowerCase() + words.slice(1)
+  })
+}
+
 /** 'Morning' + 'night' ticked → the positional code the engine reads ('1-0-0-1'); nothing ticked → ''. */
 export function slotsToCode(slots) {
   const chosen = new Set(slots ?? [])
