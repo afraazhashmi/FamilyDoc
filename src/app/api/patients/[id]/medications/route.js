@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { authenticate, ownsPatient } from '@/lib/api-auth'
 import { loadMedData, loadBatchLookups } from '@/lib/meds/review-data'
 import { prepareBatch } from '@/lib/meds/medication-input'
-import { dropDuplicateOpenRows, finishedRowsToComplete, saltsForRow } from '@/lib/meds/review'
+import { dropDuplicateOpenRows, saltsForRow } from '@/lib/meds/review'
+import { closeFinishedCourses } from '@/lib/meds/finished-courses'
 import { isActive } from '@/lib/meds/engine-input'
 import { todayInIndia } from '@/lib/dates'
 
@@ -61,13 +62,7 @@ export async function POST(request, { params }) {
     }
 
     // A finished course still holds the database's one-open-row slot for its product; close it first.
-    const finishedIds = finishedRowsToComplete(prepared.rows, open.data ?? [], today)
-    if (finishedIds.length > 0) {
-      const closed = await auth.client
-        .from('patient_medications').update({ status: 'completed' })
-        .eq('patient_id', params.id).in('id', finishedIds)
-      if (closed.error) throw new Error(closed.error.message)
-    }
+    await closeFinishedCourses(auth.client, params.id, prepared.rows, open.data ?? [], today)
 
     const { data, error } = await auth.client
       .from('patient_medications')
