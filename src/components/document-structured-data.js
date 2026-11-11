@@ -1,6 +1,7 @@
 'use client'
 
 import { Badge, Card } from '@/components/ui'
+import { plainDosage } from '@/lib/meds/drafts'
 
 function Section({ title, children }) {
   return (
@@ -49,7 +50,7 @@ function PrescriptionView({ data }) {
             {medications.map((med, i) => (
               <li key={i} className="flex flex-wrap items-center justify-between gap-2 py-3 first:pt-0 last:pb-0">
                 <span className="text-lg font-semibold text-slate-900 dark:text-slate-50">{med.name}</span>
-                {med.dosage && <Badge>{med.dosage}</Badge>}
+                {med.dosage && <Badge>{plainDosage(med.dosage)}</Badge>}
               </li>
             ))}
           </ul>

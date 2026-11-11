@@ -9,9 +9,19 @@ import { buildSchedule, DEFAULT_PREFS } from './scheduler'
 
 const OPEN = new Set(['pending', 'active'])
 
+/**
+ * A row still holds its product's "open" slot. Nothing ever moves a finished course to 'completed',
+ * so a 5-day course keeps status 'active' after its end date; with `today` given, such a row no
+ * longer counts as open, so the same medicine can be added again. Without `today` it is status only.
+ */
+function isOpenRow(row, today) {
+  if (!OPEN.has(row.status)) return false
+  return !(today && row.status === 'active' && row.end_date && row.end_date < today)
+}
+
 /** Splits new rows into those that are new and those whose product is already open. */
-export function dropDuplicateOpenRows(newRows, existingRows) {
-  const seen = new Set(existingRows.filter(r => OPEN.has(r.status)).map(openRowKey))
+export function dropDuplicateOpenRows(newRows, existingRows, today) {
+  const seen = new Set(existingRows.filter(r => isOpenRow(r, today)).map(openRowKey))
   const keep = []
   const duplicates = []
   for (const row of newRows) {
@@ -63,9 +73,21 @@ export function saltsForRow(row, { saltsByBrand, saltsById }) {
 }
 
 /** Existing rows plus the tray rows that are not already open for the patient. */
-export function mergeTray(existingRows, trayRows) {
-  const { keep, duplicates } = dropDuplicateOpenRows(trayRows, existingRows)
+export function mergeTray(existingRows, trayRows, today) {
+  const { keep, duplicates } = dropDuplicateOpenRows(trayRows, existingRows, today)
   return { rows: [...existingRows, ...keep], duplicates }
+}
+
+/**
+ * Ids of finished courses (still 'active', end date passed) of the same products as the new rows.
+ * They must be marked 'completed' before the new rows are saved, because the database allows only
+ * one pending or active row per patient and product.
+ */
+export function finishedRowsToComplete(newRows, existingRows, today) {
+  const wanted = new Set(newRows.map(openRowKey))
+  return existingRows
+    .filter(r => OPEN.has(r.status) && !isOpenRow(r, today) && wanted.has(openRowKey(r)))
+    .map(r => r.id)
 }
 
 export function assembleReview({ rows, saltsByBrand, saltsById, rules }, today, prefs = DEFAULT_PREFS) {

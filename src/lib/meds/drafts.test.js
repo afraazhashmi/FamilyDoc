@@ -2,8 +2,41 @@ import { describe, it, expect } from 'vitest'
 import {
   draftFromBrand, draftFromSalt, addSaltToDraft, draftUnresolved, draftFromScan, draftToPayload,
   describeFrequency, describeDifference, cleanDefaults, badgeForRow, reminderTimesFor, describeSalts,
-  FREQUENCY_OPTIONS, frequencyLabel, slotsToCode, optionForCode, slotsFromCode,
+  FREQUENCY_OPTIONS, frequencyLabel, slotsToCode, optionForCode, slotsFromCode, plainDosage,
 } from './drafts'
+
+describe('plainDosage (free text read from a prescription)', () => {
+  it('replaces dosing abbreviations with words', () => {
+    expect(plainDosage('100mg - 1 tab BID')).toBe('100mg - 1 tab twice a day')
+    expect(plainDosage('50 mg - 2 tabs TID')).toBe('50 mg - 2 tabs 3 times a day')
+    expect(plainDosage('50mg - 1 tab QD')).toBe('50mg - 1 tab once a day')
+    expect(plainDosage('1 tab tds')).toBe('1 tab 3 times a day')
+    expect(plainDosage('2 puffs QID')).toBe('2 puffs 4 times a day')
+    expect(plainDosage('1 tab HS')).toBe('1 tab at bedtime')
+    expect(plainDosage('1 tab SOS')).toBe('1 tab only when needed')
+    expect(plainDosage('1 tab PRN')).toBe('1 tab only when needed')
+  })
+
+  it('capitalises when the abbreviation starts the text', () => {
+    expect(plainDosage('BD')).toBe('Twice a day')
+  })
+
+  it('leaves OD alone, because on an eye drop it means the right eye', () => {
+    expect(plainDosage('1 drop OD')).toBe('1 drop OD')
+  })
+
+  it('does not touch words that merely contain the letters', () => {
+    expect(plainDosage('Hot sosigs 10 mg')).toBe('Hot sosigs 10 mg')
+    expect(plainDosage('bidirectional, 5 mg')).toBe('bidirectional, 5 mg')
+  })
+
+  it('passes empty and odd input through', () => {
+    expect(plainDosage('')).toBe('')
+    expect(plainDosage(null)).toBe('')
+    expect(plainDosage(undefined)).toBe('')
+    expect(plainDosage('500 mg after food')).toBe('500 mg after food')
+  })
+})
 
 const doloBrand = { id: 'b1', name: 'Dolo 650', salts: [{ saltId: 's-para', name: 'paracetamol', strengthMg: 650 }] }
 const printed = { brandName: 'Dolo 650', composition: [{ salt: 'Paracetamol IP', strength: 650, unit: 'mg' }] }
